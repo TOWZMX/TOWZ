@@ -1,0 +1,87 @@
+from django.db import models
+
+from apps.core.models import UUIDModel
+
+
+class MetodoSat(models.TextChoices):
+    PUE = "PUE"
+    PPD = "PPD"
+
+
+class EstatusTimbrado(models.TextChoices):
+    PENDIENTE = "pendiente"
+    TIMBRADA = "timbrada"
+    CANCELADA = "cancelada"
+    ERROR = "error"
+
+
+class FacturaCfdi(UUIDModel):
+    """Table 11. CFDI 4.0 invoice for an order. The receptor data is a snapshot taken when requested."""
+
+    orden = models.ForeignKey("orders.Orden", on_delete=models.PROTECT, related_name="facturas")
+    receptor_rfc = models.CharField(max_length=13)
+    receptor_nombre = models.CharField(max_length=250)
+    receptor_cp = models.CharField(max_length=5)
+    receptor_regimen = models.CharField(max_length=3)
+    uso_cfdi = models.CharField(max_length=4, blank=True)
+    uuid_sat = models.CharField(max_length=36, blank=True)
+    metodo_sat = models.CharField(max_length=3, choices=MetodoSat.choices, blank=True)
+    forma_pago_sat = models.CharField(max_length=2, blank=True)
+    estatus_timbrado = models.CharField(max_length=10, choices=EstatusTimbrado.choices, default=EstatusTimbrado.PENDIENTE)
+    mes_fiscal = models.CharField(max_length=7, blank=True)  # YYYY-MM
+    es_global = models.BooleanField(default=False)  # monthly global invoice for unbilled public tickets
+    xml_url = models.URLField(blank=True)
+    pdf_url = models.URLField(blank=True)
+    rep_uuid_sat = models.CharField(max_length=36, blank=True)  # payment receipt complement (REP 2.0)
+    pac_referencia = models.CharField(max_length=80, blank=True)
+
+    class Meta:
+        verbose_name_plural = "facturas CFDI"
+        indexes = [models.Index(fields=["estatus_timbrado", "mes_fiscal"])]
+
+
+class TipoMovimiento(models.TextChoices):
+    COBRO_EFECTIVO = "cobro_efectivo"  # owner collected cash; owes TOWZ its share (positive = owes)
+    COMPENSACION_PAYOUT = "compensacion_payout"  # offset against a card payout
+    LIQUIDACION = "liquidacion"  # owner paid the balance
+    AJUSTE = "ajuste"
+
+
+class MovimientoCuentaCorriente(UUIDModel):
+    """Running account per fleet owner for cash trips. Balance = sum(monto); positive means the owner owes TOWZ."""
+
+    organizacion = models.ForeignKey("accounts.Organizacion", on_delete=models.PROTECT, related_name="movimientos")
+    orden = models.ForeignKey("orders.Orden", null=True, blank=True, on_delete=models.PROTECT, related_name="movimientos")
+    pago = models.ForeignKey("PagoSocio", null=True, blank=True, on_delete=models.PROTECT, related_name="movimientos")
+    tipo = models.CharField(max_length=20, choices=TipoMovimiento.choices)
+    monto = models.DecimalField(max_digits=12, decimal_places=2)
+    nota = models.CharField(max_length=250, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["organizacion", "creado_en"])]
+
+
+class EstatusPagoSocio(models.TextChoices):
+    PENDIENTE = "pendiente"
+    PROGRAMADO = "programado"
+    DISPERSADO = "dispersado"
+    FALLIDO = "fallido"
+
+
+class PagoSocio(UUIDModel):
+    """Weekly payout to a fleet owner by SPEI (Conekta). Net = gross - cash balance offset."""
+
+    organizacion = models.ForeignKey("accounts.Organizacion", on_delete=models.PROTECT, related_name="pagos")
+    periodo_inicio = models.DateField()
+    periodo_fin = models.DateField()
+    monto_bruto = models.DecimalField(max_digits=12, decimal_places=2)
+    compensacion_efectivo = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    monto_neto = models.DecimalField(max_digits=12, decimal_places=2)
+    estatus = models.CharField(max_length=12, choices=EstatusPagoSocio.choices, default=EstatusPagoSocio.PENDIENTE)
+    conekta_referencia = models.CharField(max_length=80, blank=True)
+    clabe_destino = models.CharField(max_length=18)  # snapshot
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["organizacion", "periodo_inicio", "periodo_fin"], name="pago_socio_un_periodo"),
+        ]

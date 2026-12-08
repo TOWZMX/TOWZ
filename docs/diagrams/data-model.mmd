@@ -1,0 +1,133 @@
+erDiagram
+    ORGANIZACION ||--o{ USUARIO : "tiene"
+    USUARIO ||--o{ USUARIO : "socio tiene operadores"
+    ORGANIZACION ||--o{ UNIDAD_FLOTILLA : "posee"
+    USUARIO o|--o{ UNIDAD_FLOTILLA : "maneja"
+    UNIDAD_TARIFA ||--o{ UNIDAD_FLOTILLA : "tipo"
+    UNIDAD_FLOTILLA ||--o{ UBICACION_PING : "rastro GPS"
+    USUARIO ||--o{ ORDEN : "cliente"
+    USUARIO o|--o{ ORDEN : "operador"
+    ORGANIZACION o|--o{ ORDEN : "cliente corporativo"
+    ORGANIZACION o|--o{ ORDEN : "socio que cobra"
+    UNIDAD_FLOTILLA o|--o{ ORDEN : "atiende"
+    UNIDAD_TARIFA ||--o{ ORDEN : "tipo y tarifa"
+    CONCEPTO_AUXILIO_VIAL o|--o{ ORDEN : "auxilio"
+    MOTIVO_CANCELACION o|--o{ ORDEN : "motivo"
+    ORDEN ||--o{ ORDEN_ESTATUS_HISTORIAL : "cambios"
+    ORDEN ||--o| MANIOBRA_EVIDENCIA : "evidencia"
+    ORDEN ||--o{ CHAT_MENSAJE : "chat"
+    ORDEN ||--o{ UBICACION_PING : "durante la orden"
+    ORDEN ||--o{ FACTURA_CFDI : "se factura"
+    ORDEN ||--o{ MOVIMIENTO_CUENTA_CORRIENTE : "efectivo"
+    ORGANIZACION ||--o{ MOVIMIENTO_CUENTA_CORRIENTE : "cuenta corriente"
+    ORGANIZACION ||--o{ PAGO_SOCIO : "pago semanal"
+    PAGO_SOCIO ||--o{ MOVIMIENTO_CUENTA_CORRIENTE : "compensa"
+    USUARIO o|--o{ AUDITORIA_LOG : "acciones"
+
+    ORGANIZACION {
+        uuid id PK
+        string tipo_entidad
+        string rfc
+        string clabe_interbancaria
+        string metodo_pago_autorizado
+        string payout_operador_tipo
+        decimal limite_credito_efectivo
+        bool efectivo_suspendido
+    }
+    USUARIO {
+        uuid id PK
+        uuid organizacion_id FK
+        uuid parent_socio_id FK
+        string rol
+        string correo UK
+        bool pendiente_validacion
+        bool es_operador_activo
+    }
+    UNIDAD_TARIFA {
+        string clave PK
+        decimal banderazo
+        decimal por_km
+        decimal cargo_minimo
+        decimal cancelacion
+    }
+    UNIDAD_FLOTILLA {
+        uuid id PK
+        uuid organizacion_id FK
+        string clave_tipo FK
+        string placas UK
+        string estatus_operativo
+    }
+    UBICACION_PING {
+        bigint id PK
+        uuid unidad_id FK
+        uuid orden_id FK
+        decimal lat
+        decimal lng
+        datetime ts_dispositivo
+    }
+    ORDEN {
+        uuid id PK
+        string folio_global UK
+        string share_token UK
+        string estatus
+        decimal subtotal_base
+        decimal total_final
+        string metodo_pago
+        string estatus_pago
+        decimal payout_socio_monto
+        decimal payout_towz_monto
+        decimal payout_api_monto
+    }
+    ORDEN_ESTATUS_HISTORIAL {
+        bigint id PK
+        uuid orden_id FK
+        string estatus
+        datetime ts
+    }
+    MANIOBRA_EVIDENCIA {
+        uuid orden_id PK
+        string placas_vehiculo
+        string reporte_estatus
+    }
+    CHAT_MENSAJE {
+        uuid id PK
+        uuid orden_id FK
+        string emisor_rol
+        datetime ts
+    }
+    FACTURA_CFDI {
+        uuid id PK
+        uuid orden_id FK
+        string uuid_sat
+        string metodo_sat
+        string estatus_timbrado
+    }
+    MOVIMIENTO_CUENTA_CORRIENTE {
+        uuid id PK
+        uuid organizacion_id FK
+        uuid orden_id FK
+        string tipo
+        decimal monto
+    }
+    PAGO_SOCIO {
+        uuid id PK
+        uuid organizacion_id FK
+        date periodo_inicio
+        decimal monto_neto
+        string estatus
+    }
+    AUDITORIA_LOG {
+        bigint id PK
+        uuid usuario_id FK
+        string accion
+        datetime ts
+    }
+    MOTIVO_CANCELACION {
+        int id PK
+        string texto
+    }
+    CONCEPTO_AUXILIO_VIAL {
+        uuid id PK
+        string concepto
+        decimal costo_base
+    }

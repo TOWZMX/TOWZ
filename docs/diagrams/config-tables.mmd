@@ -1,0 +1,44 @@
+erDiagram
+    CONFIGURACION_GLOBAL {
+        int id PK "siempre 1"
+        decimal split_socio_pct "75"
+        decimal split_towz_pct "23"
+        decimal split_api_pct "2"
+        decimal recargo_efectivo_pct "10"
+        decimal fin_semana_pct "10"
+        decimal festivo_pct "25"
+        json anillos_km
+        int busqueda_extendida_min "10"
+        decimal limite_credito_efectivo
+        int payout_dia_semana
+        int ping_segundos "20"
+        string folio_prefijos "TWZ TWC TWG"
+        int max_superusuarios "2"
+        bool voip_activo "Fase 2"
+    }
+    VENTANA_RECARGO {
+        uuid id PK
+        string tipo "pico o nocturno"
+        time desde
+        time hasta
+        decimal pct_maximo
+    }
+    DIA_FESTIVO {
+        uuid id PK
+        date fecha UK
+        string conmemoracion
+    }
+    RAZON_MANIOBRA {
+        int id PK
+        string texto
+    }
+    VEHICULO_MAESTRO {
+        uuid id PK
+        string marca
+        string modelo
+        json anios_disponibles
+    }
+    FOLIO_CONTADOR {
+        date fecha PK
+        int ultimo
+    }
