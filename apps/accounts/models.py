@@ -85,6 +85,9 @@ class RolUsuario(models.TextChoices):
 ROLES_STAFF = {RolUsuario.SUPERUSUARIO, RolUsuario.ADMIN, RolUsuario.SERVICIO_CLIENTE, RolUsuario.CONSULTOR}
 
 
+DOMINIO_SIN_CORREO = "sin-correo.towz.invalid"  # reserved TLD (RFC 6761): never deliverable
+
+
 class UsuarioManager(BaseUserManager):
     use_in_migrations = True
 
@@ -95,6 +98,18 @@ class UsuarioManager(BaseUserManager):
         user.set_password(password)
         user.save(using=self._db)
         return user
+
+    def create_cliente_telefonico(self, nombre_pila, telefono, apellidos=""):
+        """Client taken by phone. Cannot sign in; Central owns the record until the person registers."""
+        import uuid
+
+        u = self.model(
+            correo=f"tel-{uuid.uuid4().hex}@{DOMINIO_SIN_CORREO}", nombre_pila=nombre_pila, apellidos=apellidos,
+            telefono=telefono, rol=RolUsuario.CLIENTE, sin_cuenta=True, acceso_app_cliente=False,
+        )
+        u.set_unusable_password()
+        u.save(using=self._db)
+        return u
 
     def create_superuser(self, correo, password=None, **extra):
         extra.setdefault("rol", RolUsuario.SUPERUSUARIO)
@@ -124,6 +139,8 @@ class Usuario(UUIDModel, AbstractBaseUser, PermissionsMixin):
     licencia_vigencia = models.DateField(null=True, blank=True)
     clabe_operador = models.CharField(max_length=18, blank=True, validators=[clabe_validator])
     requiere_cambio_password = models.BooleanField(default=False)
+    # A client created by Central from a phone call: no email, no password, cannot sign in. Placeholder correo ends in .invalid.
+    sin_cuenta = models.BooleanField(default=False)
     # Operators created by an owner stay pending until Central approves them.
     pendiente_validacion = models.BooleanField(default=False)
     activo = models.BooleanField(default=True)
@@ -139,6 +156,9 @@ class Usuario(UUIDModel, AbstractBaseUser, PermissionsMixin):
             models.CheckConstraint(
                 condition=models.Q(parent_socio__isnull=True) | models.Q(rol="operador"),
                 name="usuario_parent_socio_solo_operador",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(sin_cuenta=False) | models.Q(rol="cliente"), name="usuario_sin_cuenta_solo_cliente",
             ),
         ]
 

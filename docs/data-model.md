@@ -40,3 +40,7 @@ No percentage, price, window, limit, prefix or list is hardcoded. All of them li
 ## Pricing code
 
 `apps/orders/pricing.py` holds the price, surcharge, cash, split and cancellation calculations, with tests in `apps/orders/test_pricing.py`. It reads every rate from the tables above on each call, so an edit in the admin applies to the next quote. Assumptions to confirm: the window curve is linear (1% at the start, maximum at the midpoint, 0 at the end); amounts round to the cent, half up; the split is taken over the final total including the cash surcharge, and the API reserve takes any rounding remainder.
+
+## Added with phone orders
+
+- `usuario.sin_cuenta` (bool): a client taken by phone. Only allowed for role `cliente` (database check). Placeholder email `tel-<random>@sin-correo.towz.invalid`, unusable password, no app access.

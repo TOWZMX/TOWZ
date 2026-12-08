@@ -1,5 +1,7 @@
 from decimal import Decimal
 
+from django.conf import settings
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
@@ -11,13 +13,15 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
-from apps.accounts.models import RolUsuario
+from apps.accounts.models import Organizacion, RolUsuario
 from apps.accounts.permissions import rol_requerido
+from apps.audit.service import registrar
 from apps.catalogs.models import ConfiguracionGlobal
 from apps.payments import service as pagos
 from apps.payments.errors import PagoError, PagoRechazado, PagosNoDisponibles
 from apps.fleet.models import UnidadFlotilla
 
+from . import clientes
 from . import serializers as sz
 from . import services
 from .geo import haversine_km
@@ -27,6 +31,7 @@ from .pricing import aplicar_precio_a_orden, calcular_precio
 EsCliente = rol_requerido(RolUsuario.CLIENTE)
 EsOperador = rol_requerido(RolUsuario.OPERADOR, RolUsuario.SOCIO_FLOTILLA)
 EsAdmin = rol_requerido(RolUsuario.ADMIN, RolUsuario.SUPERUSUARIO)
+EsCabina = rol_requerido(RolUsuario.ADMIN, RolUsuario.SUPERUSUARIO, RolUsuario.SERVICIO_CLIENTE)
 
 
 class ThrottleRastreo(AnonRateThrottle):
@@ -38,8 +43,11 @@ def _regla(e: services.ReglaDeNegocio):
 
 
 def metodos_permitidos(usuario):
+    return metodos_permitidos_org(usuario.organizacion)
+
+
+def metodos_permitidos_org(org):
     cfg = ConfiguracionGlobal.actual()
-    org = usuario.organizacion
     if org is None:
         base = {MetodoPago.CONEKTA_TARJETA, MetodoPago.PAYPAL}
         if cfg.efectivo_activo:
@@ -69,6 +77,7 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Crea
         "create": [EsCliente], "cotizar": [EsCliente], "calificar": [EsCliente],
         "ofertas": [EsOperador], "aceptar": [EsOperador], "avanzar": [EsOperador], "soltar": [EsOperador], "evidencia": [EsOperador],
         "asignar": [EsAdmin], "reembolsar": [EsAdmin],
+        "central_cotizar": [EsCabina], "central_crear": [EsCabina],
     }
 
     def get_permissions(self):
@@ -143,6 +152,59 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Crea
                     raise
                 return Response({"codigo": e.codigo}, status=402 if isinstance(e, PagoRechazado) else 503)
         return Response(sz.OrdenSerializer(orden, context=self.get_serializer_context()).data, status=status.HTTP_201_CREATED)
+
+    # ---- Central: orders taken by phone ----
+    def _central_datos(self, request, clase):
+        s = clase(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        org = None
+        if d.get("organizacion_cliente"):
+            org = Organizacion.objects.filter(pk=d["organizacion_cliente"], activo=True).first()
+            if org is None:
+                return None, None, Response({"codigo": "organizacion_no_existe"}, status=404)
+        if d["metodo_pago"] not in metodos_permitidos_org(org):
+            return None, None, Response({"codigo": "metodo_de_pago_no_permitido"}, status=403)
+        return d, org, None
+
+    @extend_schema(request=sz.CentralCotizarSerializer, responses={200: None})
+    @action(detail=False, methods=["post"], url_path="central/cotizar")
+    def central_cotizar(self, request):
+        """The dispatcher quotes the caller. Only the total the client would see, never the breakdown."""
+        d, org, error = self._central_datos(request, sz.CentralCotizarSerializer)
+        if error:
+            return error
+        p = calcular_precio(d["tipo_unidad"], distancia_confiable(d), efectivo=d["metodo_pago"] == MetodoPago.EFECTIVO)
+        return Response({"total_final": p.total_final, "moneda": "MXN"})
+
+    @extend_schema(request=sz.CentralCrearOrdenSerializer, responses={201: None})
+    @action(detail=False, methods=["post"], url_path="central")
+    def central_crear(self, request):
+        """Create an order for a caller. Same ring broadcast as the app; the folio still comes at the handshake."""
+        d, org, error = self._central_datos(request, sz.CentralCrearOrdenSerializer)
+        if error:
+            return error
+        if org and org.requiere_folio_oficio and not d.get("folio_oficio"):
+            return Response({"codigo": "folio_oficio_requerido"}, status=400)
+        with transaction.atomic():
+            cliente = clientes.buscar_o_crear(d["telefono"], d["nombre_pila"], d.get("apellidos", ""))
+            orden = Orden(
+                canal_origen=CanalOrigen.CENTRAL_CABINA, categoria_servicio=d["categoria_servicio"], tipo_unidad=d["tipo_unidad"],
+                cliente=cliente, organizacion_cliente=org or cliente.organizacion, metodo_pago=d["metodo_pago"],
+                origen_direccion=d["origen_direccion"], origen_lat=d["origen_lat"], origen_lng=d["origen_lng"],
+                destino_direccion=d["destino_direccion"], destino_lat=d["destino_lat"], destino_lng=d["destino_lng"],
+                destino_tipo=d.get("destino_tipo", ""), destino_detalle=d.get("destino_detalle", ""),
+                folio_oficio=d.get("folio_oficio", ""),
+            )
+            aplicar_precio_a_orden(orden, distancia_confiable(d), guardar=False)
+            orden.save()
+            services.registrar_estatus(orden, request.user)
+            registrar(request.user, "central", "orden_creada_por_telefono", cliente_sin_cuenta=cliente.sin_cuenta)
+        datos = sz.OrdenSerializer(orden, context=self.get_serializer_context()).data
+        # What the dispatcher needs to tell the caller: the price they will pay and the public tracking link.
+        datos["total_final"] = orden.total_final
+        datos["url_rastreo"] = f"{settings.URL_APP_CLIENTE}/rastreo/{orden.share_token}"
+        return Response(datos, status=status.HTTP_201_CREATED)
 
     @extend_schema(request=sz.CalificarSerializer, responses={200: None})
     @action(detail=True, methods=["post"])

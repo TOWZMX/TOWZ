@@ -22,7 +22,7 @@ def roles_asignables(rol_actor: str) -> set:
 
 def puede_entrar(usuario, app: str):
     """Return (ok, reason_code)."""
-    if not usuario.activo:
+    if not usuario.activo or usuario.sin_cuenta:
         return False, "cuenta_inactiva"
     if app == "cliente":
         return (usuario.acceso_app_cliente, "sin_acceso_app")

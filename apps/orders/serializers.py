@@ -106,6 +106,48 @@ class CrearOrdenSerializer(CotizarSerializer):
     token_tarjeta = serializers.CharField(required=False, allow_blank=True, max_length=120)
 
 
+def normalizar_telefono(v: str) -> str:
+    """Mexican numbers: keep digits, drop a leading 52, require 10 digits."""
+    d = "".join(c for c in v if c.isdigit())
+    if len(d) == 12 and d.startswith("52"):
+        d = d[2:]
+    if len(d) != 10:
+        raise serializers.ValidationError("El teléfono debe tener 10 dígitos.")
+    return d
+
+
+class CentralCotizarSerializer(serializers.Serializer):
+    tipo_unidad = serializers.PrimaryKeyRelatedField(queryset=UnidadTarifa.objects.filter(activo=True))
+    distancia_km = serializers.DecimalField(max_digits=8, decimal_places=2, min_value=Decimal("0"))
+    metodo_pago = serializers.ChoiceField(choices=[MetodoPago.EFECTIVO, MetodoPago.CREDITO_PPD], default=MetodoPago.EFECTIVO)
+    origen_lat = serializers.DecimalField(max_digits=9, decimal_places=6, required=False)
+    origen_lng = serializers.DecimalField(max_digits=9, decimal_places=6, required=False)
+    destino_lat = serializers.DecimalField(max_digits=9, decimal_places=6, required=False)
+    destino_lng = serializers.DecimalField(max_digits=9, decimal_places=6, required=False)
+    organizacion_cliente = serializers.UUIDField(required=False)
+
+
+class CentralCrearOrdenSerializer(CentralCotizarSerializer):
+    """A service taken by phone. The caller needs no email and no account."""
+
+    nombre_pila = serializers.CharField(max_length=100)
+    apellidos = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    telefono = serializers.CharField(max_length=20)
+    categoria_servicio = serializers.ChoiceField(choices=CategoriaServicio.choices, default=CategoriaServicio.TRASLADO)
+    origen_direccion = serializers.CharField(max_length=300)
+    origen_lat = serializers.DecimalField(max_digits=9, decimal_places=6)
+    origen_lng = serializers.DecimalField(max_digits=9, decimal_places=6)
+    destino_direccion = serializers.CharField(max_length=300)
+    destino_lat = serializers.DecimalField(max_digits=9, decimal_places=6)
+    destino_lng = serializers.DecimalField(max_digits=9, decimal_places=6)
+    destino_tipo = serializers.CharField(max_length=40, required=False, allow_blank=True)
+    destino_detalle = serializers.CharField(max_length=300, required=False, allow_blank=True)
+    folio_oficio = serializers.CharField(max_length=60, required=False, allow_blank=True)
+
+    def validate_telefono(self, v):
+        return normalizar_telefono(v)
+
+
 class ReembolsoSerializer(serializers.Serializer):
     monto = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, min_value=Decimal("0.01"))
     razon = serializers.CharField(max_length=200, required=False, default="requested_by_client")

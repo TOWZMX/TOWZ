@@ -17,8 +17,19 @@ Code: `apps/orders/services.py` (rules), `views.py` (endpoints), `pricing.py` (m
 | `POST ordenes/:id/avanzar/` | operator | `en_origen`, `maniobra`, `en_traslado`, `descenso`, `completada`, in that order only. |
 | `GET PUT ordenes/:id/evidencia/` | operator | Photos, signature and report. Required before `completada`. |
 | `POST ordenes/:id/asignar/` | admin | Central's manual assignment; skips the distance ring. |
+| `POST ordenes/central/cotizar/` | admin, servicio_cliente | The dispatcher quotes a caller: only the total, never the breakdown. |
+| `POST ordenes/central/` | admin, servicio_cliente | Creates an order taken by phone (below). Returns the total and the public tracking link to give the caller. |
 | `GET rastreo/:share_token/` | public | Tracking page data. The folio is not the key, a random token is. |
 | `GET unidades/mis-unidades/`, `POST unidades/ubicacion/`, `POST unidades/estatus/` | operator, owner | Units, GPS batches (offline queue safe), go online, offline or pause. |
+
+## Orders taken by phone (Central)
+
+- The dispatcher sends the caller's first name, phone, addresses with coordinates, unit type, distance, and a payment method (`efectivo`, or `credito_ppd` for an organization on credit).
+- The caller needs no email and no account. A phone-only client is created: `Usuario` with `sin_cuenta = true`, a placeholder email on the reserved `.invalid` domain, an unusable password, no sign-in and no emails. The phone is stored as 10 digits (a leading 52 and spaces or dashes are dropped).
+- The same phone reuses the same client, so history stays in one place. A registered, email-verified account with that exact phone wins over a phone-only record.
+- The order then follows the normal flow: same ring broadcast from the pickup, folio `TWC-...` at the handshake, same cancellation, payment and payout rules. `canal_origen` is `central_cabina`.
+- If the order belongs to an organization (insurer, company), pass `organizacion_cliente`; its authorized payment method is enforced, and `folio_oficio` is required when the organization asks for it.
+- Every creation is written to the audit log.
 
 ## Rules implemented
 
@@ -38,4 +49,5 @@ Code: `apps/orders/services.py` (rules), `views.py` (endpoints), `pricing.py` (m
 - **Cash debt** is TOWZ 23% plus the 2% reserve. Confirm that the reserve is owed by the owner too.
 - **Lifting a cash suspension** is manual for now (edit the fleet in admin). No automatic lift and no settlement endpoint yet.
 - **Cancellation charges:** for card orders they are captured automatically (`docs/payments.md`). For cash orders they are recorded on the order but not collected: no cash debt for them yet.
-- **Not built yet:** orders created from Central by phone, the viewer portal's orders, push notifications (FCM), file upload for photos (evidence takes URLs), license-expiry blocking, and the weekly payouts.
+- **Phone orders, assumptions to confirm:** `servicio_cliente` (the call center) may create and quote them and sees the total; cards are not taken by phone (no secure way to take a card number; a payment link is the future option); a phone-only client is not merged into an account automatically when the person registers later (needs a verified phone); the phone match is exact, so a registered account whose phone was saved with spaces will not match; only admins can use manual assignment today (`asignar`), so a `servicio_cliente` dispatcher cannot, which may need to change.
+- **Not built yet:** the viewer portal's orders, push notifications (FCM), file upload for photos (evidence takes URLs), license-expiry blocking, and the weekly payouts.

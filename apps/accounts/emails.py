@@ -26,6 +26,8 @@ def leer_token_reset(token: str) -> dict:
 
 
 def enviar_confirmacion(usuario):
+    if usuario.sin_cuenta:
+        return
     enlace = f"{settings.URL_APP_CLIENTE}/confirmar?token={token_confirmacion(usuario)}"
     send_mail(
         "Confirma tu correo en TOWZ",
@@ -35,6 +37,8 @@ def enviar_confirmacion(usuario):
 
 
 def enviar_reset(usuario, invitacion: bool = False, app: str = "cliente"):
+    if usuario.sin_cuenta:
+        return
     base = {"cliente": settings.URL_APP_CLIENTE, "drive": settings.URL_APP_DRIVE, "central": settings.URL_APP_CENTRAL}[app]
     enlace = f"{base}/restablecer?token={token_reset(usuario)}"
     if invitacion:
