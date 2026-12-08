@@ -41,7 +41,7 @@ class WebhookView(APIView):
         obj = (cuerpo.get("data") or {}).get("object") or {}
         order_id = obj.get("id") if tipo.startswith("order.") else obj.get("order_id")
         if not isinstance(order_id, str) or not order_id:
-            ConektaEvento.objects.create(tipo=tipo, resultado="sin_orden")
+            ConektaEvento.objects.create(tipo=tipo, resultado="ping" if tipo == "webhook_ping" else "sin_orden")
             return Response({"ok": True})
         try:
             resultado = service.sincronizar(order_id[:80])
