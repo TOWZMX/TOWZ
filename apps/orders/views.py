@@ -1,0 +1,250 @@
+from decimal import Decimal
+
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import extend_schema
+from rest_framework import mixins, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
+from rest_framework.views import APIView
+
+from apps.accounts.models import RolUsuario
+from apps.accounts.permissions import rol_requerido
+from apps.catalogs.models import ConfiguracionGlobal
+from apps.fleet.models import UnidadFlotilla
+
+from . import serializers as sz
+from . import services
+from .geo import haversine_km
+from .models import CanalOrigen, EstatusOrden, ManiobraEvidencia, MetodoPago, Orden
+from .pricing import aplicar_precio_a_orden, calcular_precio
+
+EsCliente = rol_requerido(RolUsuario.CLIENTE)
+EsOperador = rol_requerido(RolUsuario.OPERADOR, RolUsuario.SOCIO_FLOTILLA)
+EsAdmin = rol_requerido(RolUsuario.ADMIN, RolUsuario.SUPERUSUARIO)
+
+
+class ThrottleRastreo(AnonRateThrottle):
+    scope = "login"
+
+
+def _regla(e: services.ReglaDeNegocio):
+    return Response({"codigo": e.codigo}, status=e.http)
+
+
+def metodos_permitidos(usuario):
+    cfg = ConfiguracionGlobal.actual()
+    org = usuario.organizacion
+    if org is None:
+        base = {MetodoPago.CONEKTA_TARJETA, MetodoPago.PAYPAL}
+        if cfg.efectivo_activo:
+            base.add(MetodoPago.EFECTIVO)
+        return base
+    return {
+        "tarjeta_digital": {MetodoPago.CONEKTA_TARJETA, MetodoPago.PAYPAL},
+        "efectivo": {MetodoPago.EFECTIVO} if cfg.efectivo_activo else set(),
+        "credito_ppd_transferencia": {MetodoPago.CREDITO_PPD},
+    }[org.metodo_pago_autorizado]
+
+
+def distancia_confiable(d):
+    """A road route is never shorter than the straight line, so a client cannot quote below it.
+    Until a routing service is chosen (Q17) the app supplies the road distance and this is the floor."""
+    km = Decimal(d["distancia_km"])
+    if all(k in d for k in ("origen_lat", "origen_lng", "destino_lat", "destino_lng")):
+        km = max(km, haversine_km(d["origen_lat"], d["origen_lng"], d["destino_lat"], d["destino_lng"]))
+    return km
+
+
+class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):
+    queryset = Orden.objects.select_related("cliente", "operador", "unidad", "tipo_unidad").order_by("-ts_solicitud")
+    serializer_class = sz.OrdenSerializer
+
+    PERMISOS = {
+        "create": [EsCliente], "cotizar": [EsCliente], "calificar": [EsCliente],
+        "ofertas": [EsOperador], "aceptar": [EsOperador], "avanzar": [EsOperador], "soltar": [EsOperador], "evidencia": [EsOperador],
+        "asignar": [EsAdmin],
+    }
+
+    def get_permissions(self):
+        return [p() for p in self.PERMISOS.get(self.action, [IsAuthenticated])]
+
+    def get_serializer_context(self):
+        ctx = super().get_serializer_context()
+        if self.request and self.request.user.is_authenticated:
+            ctx["vista"] = sz.vista_de(self.request.user)
+        return ctx
+
+    def get_queryset(self):
+        qs, u = super().get_queryset(), self.request.user
+        if u.rol == RolUsuario.CLIENTE:
+            return qs.filter(cliente=u)
+        if u.rol == RolUsuario.OPERADOR:
+            return qs.filter(operador=u)
+        if u.rol == RolUsuario.SOCIO_FLOTILLA:
+            return qs.filter(Q(organizacion_socio=u.organizacion) | Q(operador=u)) if u.organizacion_id else qs.filter(operador=u)
+        if u.rol in (RolUsuario.ADMIN, RolUsuario.SUPERUSUARIO, RolUsuario.SERVICIO_CLIENTE, RolUsuario.CONSULTOR):
+            estatus = self.request.query_params.get("estatus")
+            return qs.filter(estatus=estatus) if estatus else qs
+        return qs.none()  # viewers get their own portal later
+
+    # ---- client ----
+    @extend_schema(request=sz.CotizarSerializer, responses={200: None})
+    @action(detail=False, methods=["post"])
+    def cotizar(self, request):
+        """The client sees one total, never the surcharge breakdown."""
+        s = sz.CotizarSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        if d["metodo_pago"] not in metodos_permitidos(request.user):
+            return Response({"codigo": "metodo_de_pago_no_permitido"}, status=403)
+        p = calcular_precio(d["tipo_unidad"], distancia_confiable(d), efectivo=d["metodo_pago"] == MetodoPago.EFECTIVO)
+        return Response({"total_final": p.total_final, "moneda": "MXN"})
+
+    @extend_schema(request=sz.CrearOrdenSerializer, responses={201: sz.OrdenSerializer})
+    def create(self, request, *args, **kwargs):
+        s = sz.CrearOrdenSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        if d["metodo_pago"] not in metodos_permitidos(request.user):
+            return Response({"codigo": "metodo_de_pago_no_permitido"}, status=403)
+        orden = Orden(
+            canal_origen=CanalOrigen.APP_CLIENTE, categoria_servicio=d["categoria_servicio"], tipo_unidad=d["tipo_unidad"],
+            cliente=request.user, organizacion_cliente=request.user.organizacion, metodo_pago=d["metodo_pago"],
+            origen_direccion=d["origen_direccion"], origen_lat=d["origen_lat"], origen_lng=d["origen_lng"],
+            destino_direccion=d["destino_direccion"], destino_lat=d["destino_lat"], destino_lng=d["destino_lng"],
+            destino_tipo=d.get("destino_tipo", ""), destino_detalle=d.get("destino_detalle", ""),
+            foto_contexto_cliente_url=d.get("foto_contexto_cliente_url", ""),
+        )
+        aplicar_precio_a_orden(orden, distancia_confiable(d), guardar=False)
+        orden.save()
+        services.registrar_estatus(orden, request.user)
+        return Response(sz.OrdenSerializer(orden, context=self.get_serializer_context()).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(request=sz.CalificarSerializer, responses={200: None})
+    @action(detail=True, methods=["post"])
+    def calificar(self, request, pk=None):
+        o = self.get_object()
+        if o.estatus not in (EstatusOrden.COMPLETADA, EstatusOrden.LIQUIDADA):
+            return Response({"codigo": "orden_no_terminada"}, status=409)
+        if o.calificacion_estrellas:
+            return Response({"codigo": "ya_calificada"}, status=409)
+        s = sz.CalificarSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        o.calificacion_estrellas, o.calificacion_comentario = s.validated_data["estrellas"], s.validated_data.get("comentario", "")
+        o.save(update_fields=["calificacion_estrellas", "calificacion_comentario"])
+        return Response({"detalle": "Gracias por calificar."})
+
+    # ---- anyone involved ----
+    @extend_schema(request=sz.CancelarSerializer, responses={200: sz.OrdenSerializer})
+    @action(detail=True, methods=["post"])
+    def cancelar(self, request, pk=None):
+        o = self.get_object()
+        s = sz.CancelarSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        try:
+            o = services.cancelar(o.pk, request.user, s.validated_data.get("motivo"), s.validated_data.get("razon", ""))
+        except services.ReglaDeNegocio as e:
+            return _regla(e)
+        return Response(sz.OrdenSerializer(o, context=self.get_serializer_context()).data)
+
+    # ---- operator ----
+    @extend_schema(responses={200: None})
+    @action(detail=False, methods=["get"])
+    def ofertas(self, request):
+        """Polled by the Drive app. Push notifications (FCM) will announce new offers later."""
+        ctx = self.get_serializer_context()
+        out = []
+        for dist, o, u in services.ofertas_para(request.user):
+            item = sz.OrdenSerializer(o, context={**ctx, "vista": "operador"}).data
+            item.update({"distancia_a_origen_km": dist, "unidad": str(u.pk)})
+            out.append(item)
+        return Response(out)
+
+    @extend_schema(request=sz.AceptarSerializer, responses={200: sz.OrdenSerializer})
+    @action(detail=True, methods=["post"])
+    def aceptar(self, request, pk=None):
+        s = sz.AceptarSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        get_object_or_404(Orden, pk=pk)
+        try:
+            o = services.aceptar(pk, request.user, s.validated_data["unidad"])
+        except UnidadFlotilla.DoesNotExist:
+            return Response({"codigo": "unidad_no_existe"}, status=404)
+        except services.ReglaDeNegocio as e:
+            return _regla(e)
+        return Response(sz.OrdenSerializer(o, context={**self.get_serializer_context(), "vista": "operador"}).data)
+
+    @extend_schema(request=sz.AvanzarSerializer, responses={200: sz.OrdenSerializer})
+    @action(detail=True, methods=["post"])
+    def avanzar(self, request, pk=None):
+        s = sz.AvanzarSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        get_object_or_404(Orden, pk=pk)
+        try:
+            o = services.avanzar(pk, request.user, s.validated_data["estatus"], s.validated_data.get("lat"), s.validated_data.get("lng"))
+        except services.ReglaDeNegocio as e:
+            return _regla(e)
+        return Response(sz.OrdenSerializer(o, context={**self.get_serializer_context(), "vista": "operador"}).data)
+
+    @extend_schema(request=None, responses={200: None})
+    @action(detail=True, methods=["post"])
+    def soltar(self, request, pk=None):
+        get_object_or_404(Orden, pk=pk)
+        try:
+            services.soltar(pk, request.user)
+        except services.ReglaDeNegocio as e:
+            return _regla(e)
+        return Response({"detalle": "La orden volvió a la búsqueda."})
+
+    @extend_schema(request=sz.EvidenciaSerializer, responses={200: sz.EvidenciaSerializer})
+    @action(detail=True, methods=["get", "put"])
+    def evidencia(self, request, pk=None):
+        o = get_object_or_404(Orden, pk=pk, operador=request.user)
+        existente = ManiobraEvidencia.objects.filter(orden=o).first()
+        if request.method == "GET":
+            return Response(sz.EvidenciaSerializer(existente).data if existente else {}, status=200 if existente else 404)
+        if o.estatus not in (EstatusOrden.MANIOBRA, EstatusOrden.EN_TRASLADO, EstatusOrden.DESCENSO):
+            return Response({"codigo": "estatus_no_permite_evidencia"}, status=409)
+        s = sz.EvidenciaSerializer(existente, data=request.data)
+        s.is_valid(raise_exception=True)
+        s.save(orden=o)
+        return Response(s.data)
+
+    # ---- Central ----
+    @extend_schema(request=sz.AsignarSerializer, responses={200: sz.OrdenSerializer})
+    @action(detail=True, methods=["post"])
+    def asignar(self, request, pk=None):
+        s = sz.AsignarSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        get_object_or_404(Orden, pk=pk)
+        try:
+            o = services.asignar_manual(pk, request.user, s.validated_data["unidad"])
+        except UnidadFlotilla.DoesNotExist:
+            return Response({"codigo": "unidad_no_existe"}, status=404)
+        except services.ReglaDeNegocio as e:
+            return _regla(e)
+        return Response(sz.OrdenSerializer(o, context=self.get_serializer_context()).data)
+
+
+class RastreoView(APIView):
+    """Public tracking page data, addressed by the random share token. Never exposes surnames, phone or money."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ThrottleRastreo]
+
+    @extend_schema(responses={200: None})
+    def get(self, request, token):
+        o = get_object_or_404(Orden.objects.select_related("operador", "unidad", "tipo_unidad"), share_token=token)
+        u = o.unidad
+        return Response({
+            "folio_global": o.folio_global, "estatus": o.estatus, "tipo_unidad": o.tipo_unidad_id,
+            "origen_direccion": o.origen_direccion, "origen_lat": o.origen_lat, "origen_lng": o.origen_lng,
+            "destino_direccion": o.destino_direccion, "destino_lat": o.destino_lat, "destino_lng": o.destino_lng,
+            "operador_nombre_pila": o.operador.nombre_pila if o.operador_id else None,
+            "unidad": {"placas": u.placas, "marca_modelo_anio": u.marca_modelo_anio, "lat": u.lat, "lng": u.lng, "ultimo_ping_ts": u.ultimo_ping_ts} if u else None,
+            "ts_solicitud": o.ts_solicitud, "ts_fin": o.ts_fin,
+        })

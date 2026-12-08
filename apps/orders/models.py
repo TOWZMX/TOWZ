@@ -120,6 +120,8 @@ class Orden(UUIDModel):
         "accounts.Organizacion", null=True, blank=True, on_delete=models.PROTECT, related_name="ordenes_como_socio"
     )
     folio_oficio = models.CharField(max_length=60, blank=True)  # government orders
+    # Operators who released this order before pickup. Dispatch skips them when it re-broadcasts.
+    operadores_excluidos = models.JSONField(default=list, blank=True)
 
     origen_direccion = models.CharField(max_length=300)
     origen_lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)

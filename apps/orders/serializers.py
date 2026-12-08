@@ -1,0 +1,140 @@
+from decimal import Decimal
+
+from rest_framework import serializers
+
+from apps.accounts.models import RolUsuario
+from apps.catalogs.models import MotivoCancelacion, UnidadTarifa
+
+from .models import CategoriaServicio, ManiobraEvidencia, MetodoPago, Orden
+from .services import alerta_central, busqueda_agotada, segundos_buscando
+
+# What each kind of viewer may see of an order. Money columns are absent (not blanked) for roles that must not see them.
+BASE = [
+    "id", "folio_global", "estatus", "categoria_servicio", "tipo_unidad", "origen_direccion", "origen_lat", "origen_lng",
+    "destino_direccion", "destino_lat", "destino_lng", "destino_tipo", "destino_detalle", "distancia_estimada_km",
+    "ts_solicitud", "ts_aceptacion", "ts_inicio_maniobra", "ts_fin", "metodo_pago", "cliente_info", "operador_info", "unidad_info",
+]
+VISTAS = {
+    "cliente": BASE + ["total_final", "estatus_pago", "share_token", "cancelacion_cargo", "cancelacion_regla", "calificacion_estrellas",
+                       "calificacion_comentario", "busqueda_agotada", "foto_contexto_cliente_url", "ruta_recorrida", "ruta_restante"],
+    "operador": BASE + ["total_final", "payout_operador_monto", "cancelacion_cargo", "foto_contexto_cliente_url", "ruta_restante"],
+    "socio": BASE + ["total_final", "payout_socio_monto", "payout_operador_monto", "cancelacion_cargo"],
+    "restringido": BASE,
+    "admin": BASE + [
+        "share_token", "canal_origen", "organizacion_cliente", "organizacion_socio", "subtotal_base", "porcentaje_extra_aplicado",
+        "sobrecargo_efectivo_monto", "total_final", "desglose_precio", "estatus_pago", "monto_capturado", "payout_socio_monto",
+        "payout_towz_monto", "payout_api_monto", "payout_operador_monto", "payout_estatus", "cancelacion_cargo", "cancelacion_regla",
+        "cancelacion_razon", "cancelado_por", "calificacion_estrellas", "calificacion_comentario", "operadores_excluidos",
+        "segundos_buscando", "alerta_central", "busqueda_agotada", "folio_oficio", "foto_contexto_cliente_url",
+    ],
+}
+
+
+def vista_de(usuario) -> str:
+    return {
+        RolUsuario.CLIENTE: "cliente", RolUsuario.OPERADOR: "operador", RolUsuario.SOCIO_FLOTILLA: "socio",
+        RolUsuario.ADMIN: "admin", RolUsuario.SUPERUSUARIO: "admin",
+    }.get(usuario.rol, "restringido")
+
+
+class OrdenSerializer(serializers.ModelSerializer):
+    cliente_info = serializers.SerializerMethodField()
+    operador_info = serializers.SerializerMethodField()
+    unidad_info = serializers.SerializerMethodField()
+    segundos_buscando = serializers.SerializerMethodField()
+    alerta_central = serializers.SerializerMethodField()
+    busqueda_agotada = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Orden
+        fields = sorted({f for v in VISTAS.values() for f in v})
+        read_only_fields = fields
+
+    def get_cliente_info(self, o):
+        # Only the first name: the phone is never exposed between client and operator.
+        return {"nombre_pila": o.cliente.nombre_pila}
+
+    def get_operador_info(self, o):
+        if not o.operador_id:
+            return None
+        return {"nombre_pila": o.operador.nombre_pila, "avatar_url": o.operador.avatar_url}
+
+    def get_unidad_info(self, o):
+        u = o.unidad
+        if not u:
+            return None
+        return {"placas": u.placas, "marca_modelo_anio": u.marca_modelo_anio, "numero_economico": u.numero_economico,
+                "lat": u.lat, "lng": u.lng, "ultimo_ping_ts": u.ultimo_ping_ts}
+
+    def get_segundos_buscando(self, o):
+        return int(segundos_buscando(o)) if o.estatus == "buscando" else None
+
+    def get_alerta_central(self, o):
+        return alerta_central(o)
+
+    def get_busqueda_agotada(self, o):
+        return o.estatus == "buscando" and busqueda_agotada(o)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        permitidos = set(VISTAS[self.context.get("vista", "restringido")])
+        return {k: v for k, v in data.items() if k in permitidos}
+
+
+class CotizarSerializer(serializers.Serializer):
+    tipo_unidad = serializers.PrimaryKeyRelatedField(queryset=UnidadTarifa.objects.filter(activo=True))
+    distancia_km = serializers.DecimalField(max_digits=8, decimal_places=2, min_value=Decimal("0"))
+    metodo_pago = serializers.ChoiceField(choices=MetodoPago.choices, default=MetodoPago.CONEKTA_TARJETA)
+    origen_lat = serializers.DecimalField(max_digits=9, decimal_places=6, required=False)
+    origen_lng = serializers.DecimalField(max_digits=9, decimal_places=6, required=False)
+    destino_lat = serializers.DecimalField(max_digits=9, decimal_places=6, required=False)
+    destino_lng = serializers.DecimalField(max_digits=9, decimal_places=6, required=False)
+
+
+class CrearOrdenSerializer(CotizarSerializer):
+    categoria_servicio = serializers.ChoiceField(choices=CategoriaServicio.choices, default=CategoriaServicio.TRASLADO)
+    origen_direccion = serializers.CharField(max_length=300)
+    origen_lat = serializers.DecimalField(max_digits=9, decimal_places=6)
+    origen_lng = serializers.DecimalField(max_digits=9, decimal_places=6)
+    destino_direccion = serializers.CharField(max_length=300)
+    destino_lat = serializers.DecimalField(max_digits=9, decimal_places=6)
+    destino_lng = serializers.DecimalField(max_digits=9, decimal_places=6)
+    destino_tipo = serializers.CharField(max_length=40, required=False, allow_blank=True)
+    destino_detalle = serializers.CharField(max_length=300, required=False, allow_blank=True)
+    foto_contexto_cliente_url = serializers.URLField(required=False, allow_blank=True)
+
+
+class AceptarSerializer(serializers.Serializer):
+    unidad = serializers.UUIDField()
+
+
+class AvanzarSerializer(serializers.Serializer):
+    estatus = serializers.ChoiceField(choices=["en_origen", "maniobra", "en_traslado", "descenso", "completada"])
+    lat = serializers.DecimalField(max_digits=9, decimal_places=6, required=False)
+    lng = serializers.DecimalField(max_digits=9, decimal_places=6, required=False)
+
+
+class CancelarSerializer(serializers.Serializer):
+    motivo = serializers.PrimaryKeyRelatedField(queryset=MotivoCancelacion.objects.filter(activo=True), required=False)
+    razon = serializers.CharField(max_length=300, required=False, allow_blank=True)
+
+    def validate(self, d):
+        m = d.get("motivo")
+        if m and m.pide_texto_libre and not d.get("razon"):
+            raise serializers.ValidationError({"razon": "Escribe el motivo."})
+        return d
+
+
+class CalificarSerializer(serializers.Serializer):
+    estrellas = serializers.IntegerField(min_value=1, max_value=5)
+    comentario = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
+class AsignarSerializer(serializers.Serializer):
+    unidad = serializers.UUIDField()
+
+
+class EvidenciaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ManiobraEvidencia
+        exclude = ["orden"]
