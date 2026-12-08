@@ -157,6 +157,8 @@ GOOGLE_CLIENT_IDS = [x.strip() for x in os.environ.get("GOOGLE_CLIENT_IDS", "").
 FACEBOOK_APP_ID = os.environ.get("FACEBOOK_APP_ID", "")
 FACEBOOK_APP_SECRET = os.environ.get("FACEBOOK_APP_SECRET", "")
 
+API_DOCS = env_bool("API_DOCS", False)
+
 SPECTACULAR_SETTINGS = {
     "TITLE": "TOWZ API",
     "DESCRIPTION": "Backend API for the TOWZ Cliente, Drive and Central apps.",

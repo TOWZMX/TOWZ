@@ -1,56 +1,41 @@
 # TOWZ backend
 
-Backend for the TOWZ on-demand tow-truck platform (Nuevo León, México). It serves three web apps (Cliente, Drive, Central) kept in the separate `towz-frontend` repository.
+Django, PostgreSQL and Docker backend for the three TOWZ apps (Cliente, Drive, Central), deployed on Railway.
 
-## Status
+## Documentation
 
-Skeleton only: a Django project with a health check and automatic tests. No business features yet. Decisions taken so far are in [`docs/development-decisions.md`](docs/development-decisions.md).
+| Document | What it covers |
+|---|---|
+| [`docs/business-rules.md`](docs/business-rules.md) | The manager's official rules: price, split, dispatch, folios, statuses, roles, invoicing, data. Wins over the designer's older documents. |
+| [`docs/data-model.md`](docs/data-model.md) | Tables, differences from the designer's schema, assumptions, and the pricing code. Diagrams in `docs/diagrams/`. |
+| [`docs/auth.md`](docs/auth.md) | Login, email confirmation, social login, roles, directory, settings needed. |
+| [`docs/development-decisions.md`](docs/development-decisions.md) | Decisions taken in the review, and what is still open. |
 
-## Stack
+The API reference is generated from the code: `/api/schema/` (OpenAPI) and `/api/docs/` (browsable; on in debug, or set `API_DOCS=true`).
 
-Python 3.13, Django 5.2 with Django REST Framework, PostgreSQL, Docker, Railway (staging and production). Redis and real-time support are added when a feature needs them. This is a working plan, confirmed as the game plan is agreed.
+## Layout
+
+`apps/accounts` (organizations, users, login), `apps/catalogs` (tariffs and every editable setting), `apps/fleet` (units, GPS trail), `apps/orders` (orders, evidence, chat, folios, pricing), `apps/billing` (CFDI, cash account, payouts), `apps/audit` (audit log), `apps/core` (health check).
+
+Every rate, percentage, window and list is stored in a table that admins edit; none is hardcoded.
 
 ## Run locally
 
-With Docker:
-
 ```bash
-cp .env.example .env        # set DJANGO_DEBUG=true for local work
-docker compose up --build   # API on http://localhost:8000/api/health/
+cp .env.example .env            # then fill in what you need
+docker compose up --build       # API on http://localhost:8000, health at /api/health/
 ```
 
-Without Docker (SQLite, for quick checks only; use PostgreSQL for anything real):
+Without Docker: `pip install -r requirements.txt`, set `DJANGO_DEBUG=true` (uses SQLite) or `DATABASE_URL` (PostgreSQL), then `python manage.py migrate && python manage.py runserver`.
 
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-export DJANGO_DEBUG=true
-python manage.py migrate
-python manage.py runserver
-```
+## Tests
 
-Tests (CI runs them against PostgreSQL):
+CI runs them against PostgreSQL on every push.
 
 ```bash
 python manage.py test
 ```
 
-## Endpoints
+## Deploy
 
-- `GET /api/health/`: liveness and database check. Public. Railway uses it as its health check.
-- `GET /api/schema/`: OpenAPI schema.
-- `/admin/`: Django admin.
-
-## Configuration
-
-Everything comes from environment variables, listed in `.env.example`. Outside debug mode the app refuses to start without `DJANGO_SECRET_KEY` and `DATABASE_URL`.
-
-## Deploying to Railway
-
-The `Dockerfile` and `railway.json` are ready. On first deploy, connect this repository to a Railway service, add the PostgreSQL service's `DATABASE_URL`, and set `DJANGO_SECRET_KEY` and `DJANGO_ALLOWED_HOSTS` for each environment. The container applies migrations on start.
-
-## Rules
-
-- Never commit secrets (keys, passwords, certificates, `.env` files). Configuration comes from environment variables.
-- Certificates and keys for invoicing (CSD, `.cer`, `.key`) are never stored in this repository.
-- Demo and seed data is for local and QA environments only, never production.
+Railway builds the `Dockerfile`, runs migrations on start, and checks `/api/health/`. Settings come from environment variables (see `.env.example`); outside debug the app refuses to start without `DJANGO_SECRET_KEY` and `DATABASE_URL`. Never commit `.env`.

@@ -2,7 +2,7 @@
 
 Official decisions from the manager's answers (document "TOWZ Backend: Questions for the Manager", answered 2026-12-08). Question numbers (Q1, Q2, ...) refer to that document. Where this file conflicts with the designer's older documents or code, this file wins.
 
-Everything marked "editable in Central" is a setting stored in the database and changed by the superuser in Central's Control Panel. Nothing below is hardcoded.
+Everything in this file that is a percentage, price, window, limit, prefix or list is a setting stored in the database. It can be edited at any time in Django admin and, later, in Central's Control Panel, and the change applies to the next quote or order. Nothing below is hardcoded. Which roles may edit which settings is still to be decided when permissions are built (the manager says superusuario; the development company asked for admins too).
 
 ## 1. Price (Q1, Q3, Q4)
 
