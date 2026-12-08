@@ -165,3 +165,14 @@ class Usuario(UUIDModel, AbstractBaseUser, PermissionsMixin):
                     raise ValidationError(f"Máximo {maximo} superusuarios activos.")
                 return super().save(*args, **kwargs)
         return super().save(*args, **kwargs)
+
+
+class SocialIdentity(UUIDModel):
+    """Links a Google or Facebook identity to the single account of a person."""
+
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="identidades_sociales")
+    proveedor = models.CharField(max_length=20)  # "google" | "facebook"
+    subject = models.CharField(max_length=120)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["proveedor", "subject"], name="identidad_social_unica")]
