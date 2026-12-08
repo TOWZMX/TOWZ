@@ -311,4 +311,6 @@ class ConfigYPruebaTests(Base):
             r = su.post("/api/pagos/prueba/", {}, format="json")
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.json()["todo_ok"], r.json())
-        self.assertEqual([p["paso"] for p in r.json()["pasos"]][:2], ["preautorizar_1000_centavos", "capturar_500_centavos"])
+        pasos = [p["paso"] for p in r.json()["pasos"]]
+        self.assertEqual(pasos[:4], ["preautorizar_1000_centavos", "capturar_500_centavos", "leer_estado_tras_captura", "reembolsar_100_centavos"])
+        self.assertIn("liberar", pasos)

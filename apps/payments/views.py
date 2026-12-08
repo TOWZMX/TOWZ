@@ -57,7 +57,7 @@ class PruebaSerializer(serializers.Serializer):
 
 class PruebaView(APIView):
     """Staging smoke test, superusuario only and only while CONEKTA_SMOKE_TEST=true. Runs the real calls with a
-    test token: pre-authorize $10 and capture $5, then pre-authorize $10 and release it. Returns each step."""
+    test token: pre-authorize $10, capture $5 and refund $1, then pre-authorize $10 and release it. Returns each step."""
 
     permission_classes = [EsSuperusuario]
 
@@ -82,9 +82,11 @@ class PruebaView(APIView):
         a = paso("preautorizar_1000_centavos", lambda: gw.preautorizar("prueba-captura", 1000, token, request.user))
         if a:
             paso("capturar_500_centavos", lambda: gw.capturar(a["id"], 500) and "ok")
-            paso("leer_estado", lambda: gw.obtener(a["id"]).get("payment_status"))
+            paso("leer_estado_tras_captura", lambda: gw.obtener(a["id"]).get("payment_status"))
+            paso("reembolsar_100_centavos", lambda: gw.reembolsar(a["id"], 100, "requested_by_customer") and "ok")
+            paso("leer_estado_tras_reembolso", lambda: {k: v for k, v in gw.obtener(a["id"]).items() if k in ("payment_status", "amount", "amount_refunded")})
         b = paso("preautorizar_1000_centavos_para_liberar", lambda: gw.preautorizar("prueba-liberar", 1000, token, request.user))
         if b:
             paso("liberar", lambda: gw.liberar(b["id"]) and "ok")
-            paso("leer_estado", lambda: gw.obtener(b["id"]).get("payment_status"))
+            paso("leer_estado_tras_liberar", lambda: gw.obtener(b["id"]).get("payment_status"))
         return Response({"todo_ok": all(p["ok"] for p in pasos), "pasos": pasos})

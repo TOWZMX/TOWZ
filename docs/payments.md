@@ -22,18 +22,18 @@ Address: `https://<api host>/api/pagos/conekta/webhook/` (add `?t=<CONEKTA_WEBHO
 
 Railway variables on staging: `CONEKTA_PRIVATE_KEY`, `CONEKTA_PUBLIC_KEY` (test keys). Later the keys move to Central's Control Panel; they are environment variables for now. Never paste them in chat, a sheet or git.
 
-## Still unverified against the live service
+## Checked against the live service
 
-Conekta's public reference confirmed: capture (`POST /orders/{id}/capture` with `amount`), refunds (`POST /orders/{id}/refunds` with `amount` in cents and `reason`), cancel, the order statuses and the webhook event names. Not confirmed, because those pages were not readable from here:
+On 2026-12-08 the staging smoke test (`POST /api/pagos/prueba/`, test keys, Conekta's test token) passed every step: pre-authorizing with `pre_authorize: true` and `charges[].payment_method.token_id`, HTTP Basic auth with the private key, the `application/vnd.conekta-v2.1.0+json` header, capture of less than the held amount, and releasing a hold. A client with no phone number was accepted, so Conekta does not require one.
 
-- the create-order body (`pre_authorize: true` at order level, `charges[].payment_method.token_id`),
-- the void endpoint (we try `/void`, then `/cancel` if it does not exist),
-- HTTP Basic auth with the private key and the `Accept: application/vnd.conekta-v2.1.0+json` header,
-- the webhook payload shape (`type`, `data.object.id` / `order_id`),
-- that a capture of less than the held amount releases the rest,
-- whether Conekta requires a customer phone (we send it when the client has one).
+## Still to confirm
 
-**To check all of that on staging:** set `CONEKTA_SMOKE_TEST=true` (and `API_DOCS=true`), sign in as a superusuario, and call `POST /api/pagos/prueba/` from `/api/docs/`. It pre-authorizes $10 and captures $5, then pre-authorizes $10 and releases it, using Conekta's test token, and reports every step. Then turn the switch off. Anything that fails there is fixed in `conekta.py` alone.
+- Refunds: the smoke test now also refunds $1 after the capture; run it once more after this deploy.
+- Which release endpoint answered (`/void` or the `/cancel` fallback). Either works.
+- What happens to the rest of a hold after a smaller capture (the smoke test now reads the order back to show it).
+- The webhook payload shape. Once the webhook address is in Conekta's dashboard, run one real test trip and check Central's `ConektaEvento` list (Django admin): each notification is recorded with its type and what we did with it.
+
+**To run the smoke test:** set `CONEKTA_SMOKE_TEST=true` (and `API_DOCS=true`), sign in as a superusuario, authorize the docs page with the access token, and call `POST /api/pagos/prueba/`. It pre-authorizes $10, captures $5 and refunds $1, then pre-authorizes $10 and releases it, and reports every step. Turn the switch off afterwards.
 
 Also to do with Conekta's dashboard: add the webhook address, and subscribe to the order events (pre-authorized, paid, voided, canceled, refunded, partially refunded, charged back).
 
