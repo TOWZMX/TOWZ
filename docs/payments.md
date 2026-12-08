@@ -44,3 +44,5 @@ PayPal, SPEI payouts to owners (weekly), saved cards, 3-D Secure handling in the
 ## Refund reason (found on staging, 2026-12-08)
 
 Conekta rejects free-text or unknown `reason` values with HTTP 422 (`requested_by_customer` failed). The client now sends only a known code (default `requested_by_client`); the admin's free-text reason stays in our audit log. The smoke test tries the candidates and reports which one Conekta accepted. Conekta's docs do not list the values.
+
+Confirmed on staging (2026-12-08, second run): preauthorize, capture of less than the hold, refund of $1 with `reason=requested_by_client`, and release all succeeded (`todo_ok: true`). Still open: the exact read-back states after refund and release, and the webhook payload.
