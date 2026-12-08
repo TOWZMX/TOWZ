@@ -40,3 +40,7 @@ Also to do with Conekta's dashboard: add the webhook address, and subscribe to t
 ## Not built yet
 
 PayPal, SPEI payouts to owners (weekly), saved cards, 3-D Secure handling in the app, and collecting cancellation charges when the client cancels a cash order.
+
+## Refund reason (found on staging, 2026-12-08)
+
+Conekta rejects free-text or unknown `reason` values with HTTP 422 (`requested_by_customer` failed). The client now sends only a known code (default `requested_by_client`); the admin's free-text reason stays in our audit log. The smoke test tries the candidates and reports which one Conekta accepted. Conekta's docs do not list the values.

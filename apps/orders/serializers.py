@@ -108,7 +108,7 @@ class CrearOrdenSerializer(CotizarSerializer):
 
 class ReembolsoSerializer(serializers.Serializer):
     monto = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, min_value=Decimal("0.01"))
-    razon = serializers.CharField(max_length=200, required=False, default="requested_by_customer")
+    razon = serializers.CharField(max_length=200, required=False, default="requested_by_client")
 
 
 class AceptarSerializer(serializers.Serializer):

@@ -64,11 +64,11 @@ class ConektaClientTests(SimpleTestCase):
         with mock.patch("apps.payments.conekta.requests.request", return_value=resp(200, {"payment_status": "paid"})) as m:
             g = ConektaGateway()
             g.capturar("ord_1", 5000)
-            g.reembolsar("ord_1", 2500, "requested_by_customer")
+            g.reembolsar("ord_1", 2500, "requested_by_client")
             g.obtener("ord_1")
         llamadas = [(c.args, c.kwargs.get("json")) for c in m.call_args_list]
         self.assertEqual(llamadas[0], (("POST", "https://api.conekta.io/orders/ord_1/capture"), {"amount": 5000}))
-        self.assertEqual(llamadas[1], (("POST", "https://api.conekta.io/orders/ord_1/refunds"), {"amount": 2500, "reason": "requested_by_customer"}))
+        self.assertEqual(llamadas[1], (("POST", "https://api.conekta.io/orders/ord_1/refunds"), {"amount": 2500, "reason": "requested_by_client"}))
         self.assertEqual(llamadas[2][0], ("GET", "https://api.conekta.io/orders/ord_1"))
 
     def test_release_falls_back_to_cancel_when_void_does_not_exist(self):

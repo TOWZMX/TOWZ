@@ -15,6 +15,10 @@ from .errors import PagoError, PagoRechazado, PagosNoDisponibles
 TIMEOUT = 12
 
 
+# Verified against staging: "requested_by_customer" is rejected (422). Others are tried by the smoke test.
+RAZON_REEMBOLSO_DEFAULT = "requested_by_client"
+RAZONES_REEMBOLSO = {"requested_by_client", "other", "duplicated_transaction", "suspected_fraud", "cannot_be_fulfilled"}
+
 class ConektaGateway:
     def __init__(self):
         self.base = settings.CONEKTA_API_URL.rstrip("/")
@@ -84,8 +88,11 @@ class ConektaGateway:
                 return self._call("POST", f"/orders/{conekta_id}/cancel", {})
             raise
 
-    def reembolsar(self, conekta_id, centavos, razon):
-        return self._call("POST", f"/orders/{conekta_id}/refunds", {"amount": centavos, "reason": razon})
+    def reembolsar(self, conekta_id, centavos, razon=None):
+        # Conekta validates `reason` against a fixed list (free text gives HTTP 422), so the free-text
+        # reason stays in our audit log and only a known code is sent.
+        codigo = razon if razon in RAZONES_REEMBOLSO else RAZON_REEMBOLSO_DEFAULT
+        return self._call("POST", f"/orders/{conekta_id}/refunds", {"amount": centavos, "reason": codigo})
 
     def obtener(self, conekta_id):
         return self._call("GET", f"/orders/{conekta_id}")

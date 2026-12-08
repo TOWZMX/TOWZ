@@ -83,7 +83,19 @@ class PruebaView(APIView):
         if a:
             paso("capturar_500_centavos", lambda: gw.capturar(a["id"], 500) and "ok")
             paso("leer_estado_tras_captura", lambda: gw.obtener(a["id"]).get("payment_status"))
-            paso("reembolsar_100_centavos", lambda: gw.reembolsar(a["id"], 100, "requested_by_customer") and "ok")
+            def reembolsar_probando():
+                from .conekta import RAZONES_REEMBOLSO, RAZON_REEMBOLSO_DEFAULT
+                ultimo = None
+                for razon in [RAZON_REEMBOLSO_DEFAULT, *sorted(RAZONES_REEMBOLSO - {RAZON_REEMBOLSO_DEFAULT})]:
+                    try:
+                        gw.reembolsar(a["id"], 100, razon)
+                        return f"ok con reason={razon}"
+                    except PagoError as e:
+                        ultimo = f"{razon}: {e}"
+                        if "reason" not in str(e):
+                            break
+                raise PagoError(ultimo)
+            paso("reembolsar_100_centavos", reembolsar_probando)
             paso("leer_estado_tras_reembolso", lambda: {k: v for k, v in gw.obtener(a["id"]).items() if k in ("payment_status", "amount", "amount_refunded")})
         b = paso("preautorizar_1000_centavos_para_liberar", lambda: gw.preautorizar("prueba-liberar", 1000, token, request.user))
         if b:

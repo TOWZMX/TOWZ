@@ -97,7 +97,7 @@ def procesar_todos_los_pendientes() -> tuple:
     return ok, len(ids) - ok
 
 
-def reembolsar(orden, admin, monto=None, razon="requested_by_customer") -> Decimal:
+def reembolsar(orden, admin, monto=None, razon="requested_by_client") -> Decimal:
     """Refund part or all of what was captured. Admin only (checked by the view). Returns the amount refunded."""
     with transaction.atomic():
         o = Orden.objects.select_for_update().get(pk=orden.pk)
