@@ -1,0 +1,19 @@
+# Secrets: never commit
+.env
+.env.local
+.env.*.local
+!.env.example
+**/public/towz-bootstrap.json
+
+# Dependencies and builds
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Editors and OS
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log

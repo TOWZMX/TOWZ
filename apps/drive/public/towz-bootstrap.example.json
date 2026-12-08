@@ -1,0 +1,6 @@
+{
+  "_aviso": "Copy to towz-bootstrap.json for LOCAL development only. Never commit the real file, and never ship it in a production build.",
+  "superusuario": { "correo": "", "password": "" },
+  "_aviso_demo": "Demo seed for local testing and QA only. Keep activo false in production.",
+  "demo": { "activo": false, "password": "", "socio_correo": "" }
+}

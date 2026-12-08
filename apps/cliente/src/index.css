@@ -1,0 +1,208 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 240 10% 3.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 240 10% 3.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 10% 3.9%;
+    --primary: 240 5.9% 10%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 240 4.8% 95.9%;
+    --secondary-foreground: 240 5.9% 10%;
+    --muted: 240 4.8% 95.9%;
+    --muted-foreground: 240 3.8% 46.1%;
+    --accent: 240 4.8% 95.9%;
+    --accent-foreground: 240 5.9% 10%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 5.9% 90%;
+    --input: 240 5.9% 90%;
+    --ring: 240 5.9% 10%;
+    --radius: 0.625rem;
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 240 5.3% 26.1%;
+    --sidebar-primary: 240 5.9% 10%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 240 4.8% 95.9%;
+    --sidebar-accent-foreground: 240 5.9% 10%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+
+  .dark {
+    --background: 240 10% 3.9%;
+    --foreground: 0 0% 98%;
+    --card: 240 10% 3.9%;
+    --card-foreground: 0 0% 98%;
+    --popover: 240 10% 3.9%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 0 0% 98%;
+    --primary-foreground: 240 5.9% 10%;
+    --secondary: 240 3.7% 15.9%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 240 3.7% 15.9%;
+    --muted-foreground: 240 5% 64.9%;
+    --accent: 240 3.7% 15.9%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 3.7% 15.9%;
+    --input: 240 3.7% 15.9%;
+    --ring: 240 4.9% 83.9%;
+    --sidebar-background: 240 5.9% 10%;
+    --sidebar-foreground: 240 4.8% 95.9%;
+    --sidebar-primary: 224.3 76.3% 48%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 240 3.7% 15.9%;
+    --sidebar-accent-foreground: 240 4.8% 95.9%;
+    --sidebar-border: 240 3.7% 15.9%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+/* Radar pulse para pin de origen TOWZ */
+.towz-radar-ring {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 26px; height: 26px;
+  border-radius: 9999px;
+  border: 2px solid #FF6B00;
+  transform: translate(-50%, -50%);
+  animation: towz-radar 2s ease-out infinite;
+  z-index: 1;
+  pointer-events: none;
+}
+.towz-radar-ring--2 { animation-delay: 1s; }
+/* El anillo NACE invisible y hace fade-in: el reinicio del ciclo ya no muestra
+   un círculo pequeño al 100% de opacidad (se veía como un punto fijo raro) */
+@keyframes towz-radar {
+  0%   { width: 20px; height: 20px; opacity: 0; }
+  18%  { opacity: 0.85; }
+  70%  { opacity: 0.35; }
+  100% { width: 90px; height: 90px; opacity: 0; }
+}
+
+/* Ruta animada */
+.towz-route-anim { animation: towz-dash 1.2s linear infinite; }
+@keyframes towz-dash { to { stroke-dashoffset: -20; } }
+
+/* Tres puntos animados */
+.towz-dot {
+  width: 4px; height: 4px; border-radius: 9999px;
+  background: #fbbf24; display: inline-block; margin-left: 2px;
+  animation: towz-dot-b 1s ease-in-out infinite;
+}
+@keyframes towz-dot-b {
+  0%, 60%, 100% { transform: translateY(0); opacity: .4; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+
+/* Pulso lento de brillo para barra de captura (2.6s) */
+.towz-glow { animation: towz-glow-k 2.6s ease-in-out infinite; }
+@keyframes towz-glow-k {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0px rgba(251,191,36,0); }
+  50% { opacity: .55; box-shadow: 0 0 14px rgba(251,191,36,.55); }
+}
+
+/* Palomita de entrega: vuela desde el diálogo superior (pantalla anterior) a su lugar */
+.towz-check-fly { animation: towz-check-k .8s cubic-bezier(.2,1.1,.35,1) both; }
+@keyframes towz-check-k {
+  0%   { transform: translateY(-46vh) scale(.55); opacity: 0; }
+  55%  { transform: translateY(6px) scale(1.08); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+/* Scroll invisible (se mantiene el desplazamiento, se oculta la barra) */
+.towz-noscroll { scrollbar-width: none; -ms-overflow-style: none; }
+.towz-noscroll::-webkit-scrollbar { display: none; }
+
+/* Splash con sesión: los elementos aparecen uno a uno (el retardo se fija inline con animation-delay) */
+.towz-fadein { opacity: 0; animation: towz-fadein-k .6s ease-out forwards; }
+@keyframes towz-fadein-k {
+  0%   { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+/* Salida de la tarjeta del conductor: FADE HACIA ABAJO (como las demás salidas de la app) */
+.towz-fadeout-down { animation: towz-fadeout-down-k .48s ease-in forwards; }
+@keyframes towz-fadeout-down-k {
+  0%   { opacity: 1; transform: translateY(-6px); }
+  100% { opacity: 0; transform: translateY(26px); }
+}
+
+/* La interfaz SIEMPRE permanece dentro de los confines del dispositivo:
+   sin zoom de página, sin rebote elástico y sin scroll fuera de la app */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; background: #0a0a0a; }
+/* Fondo OSCURO también en el documento: con el teclado abierto (iOS/Android) el
+   navegador puede asomar el fondo detrás del marco — nunca debe verse un
+   rectángulo blanco bajo la interfaz ni al hacer over-scroll */
+#root { height: 100dvh; background: #0a0a0a; }
+
+/* Tipografía sin palabras ni letras huérfanas: se hereda a todo el contenido.
+   OJO: con `*` sobreescribía el `white-space: nowrap` de carrusel/truncate
+   (text-wrap es shorthand que reinicia el modo de ajuste) — por eso se hereda
+   desde #root y cualquier regla de nowrap vuelve a ganar */
+#root { text-wrap: pretty; }
+
+/* SIN selección de texto estilo página web: un clic largo sobre la interfaz NO
+   selecciona nada (app nativa, no documento). La ÚNICA excepción es el texto
+   dentro de las cajas de texto (correo, contraseña, direcciones, datos del
+   usuario) — ahí sí se puede seleccionar/copiar lo que se escribe.
+   (Se hereda desde #root para no romper el nowrap del carrusel con `*`) */
+#root, #root * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#root input, #root textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+
+/* Carrusel de dirección: un solo renglón, quieto ~2s, recorre de principio a fin y reinicia */
+.towz-carrusel { overflow: hidden; white-space: nowrap; text-wrap: nowrap; }
+.towz-carrusel > span { display: inline-block; white-space: nowrap; text-wrap: nowrap; animation: towz-carrusel-k 12s linear 2s infinite; } /* 50% más lento */
+/* --recorrido se calcula en JS (ancho del texto − ancho visible del botón):
+   el texto SIEMPRE es visible y el recorrido termina con el ÚLTIMO caracter
+   visible en el borde interior derecho de su botón — nunca sale de cuadro */
+@keyframes towz-carrusel-k {
+  0%, 25%   { transform: translateX(0); }
+  85%, 100% { transform: translateX(var(--recorrido, 0px)); }
+}
+
+/* Grúa del conductor: marcador persistente — cada actualización de ubicación se
+   DESLIZA suavemente en lugar de brincar de punto a punto */
+.towz-truck { transition: transform .35s linear; }
+
+/* (Zero-Mock: se retiraron las grúas de muestra — las unidades reales llegan vía adapter) */
+
+/* Atribución OSM/CARTO: FUERA del alcance de la interfaz (queda en el DOM por
+   licencia, pero empujada fuera de la vista — en producción Google Maps Platform
+   muestra su propia atribución integrada en los tiles) */
+.leaflet-control-attribution { transform: translateY(56px); opacity: 0; pointer-events: none; }
+
+/* Crossfade entre pantallas del despacho: la entrante hace fade-in ENCIMA de la
+   saliente, que permanece quieta debajo y se desmonta al terminar (700 ms) */
+.towz-xfade-in { animation: towz-xfade-in-k .6s ease-out both; }
+@keyframes towz-xfade-in-k { from { opacity: 0; } to { opacity: 1; } }
+.towz-xfade-out { animation: towz-xfade-out-k .6s ease-in both; }
+@keyframes towz-xfade-out-k { from { opacity: 1; } to { opacity: 0; } }
+
+/* ===== Mapa DUOCROMÁTICO OSCURO (v16) — MISMA clase y filtro que TOWZ Drive =====
+   COPIA VERBATIM de drive/src/index.css: ambos mapas deben verse IDÉNTICOS.
+   Las tiles OSM llegan a color; el filtro las vuelve un duocromo cálido de la
+   marca (beige/ámbar) manteniendo TODO legible (calles, parques, agua).
+   Se aplica SOLO al pane de tiles: la UI, la ruta y los marcadores no se
+   afectan. Se aplica SIEMPRE, en todas las vistas con mapa.
+   v16 (pedido del cliente): mapa MÁS OSCURO — brightness 0.98 → 0.72 (~27% más
+   abajo) con contraste 1.02 → 1.06 para que las calles sigan leyéndose; el
+   fondo del contenedor baja de #16181d a #0b0d10 (ver MapView.tsx). */
+.towz-mapa-duocromo .leaflet-tile-pane {
+  filter: grayscale(0.9) sepia(0.28) brightness(0.72) contrast(1.06) saturate(1.05);
+}
