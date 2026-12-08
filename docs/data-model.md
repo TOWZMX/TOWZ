@@ -36,3 +36,7 @@ No percentage, price, window, limit, prefix or list is hardcoded. All of them li
 - Default cash credit limit is $5,000, a placeholder until the manager gives a figure.
 - `F` and `T` carry minimum charge, cancellation, maneuver and waiting values copied from `B` and `C`.
 - Seeded surcharge windows use the manager's examples as maximums: 07:00 to 09:00 at 15%, 17:00 to 20:00 at 20%, night 22:00 to 06:00 at 15%.
+
+## Pricing code
+
+`apps/orders/pricing.py` holds the price, surcharge, cash, split and cancellation calculations, with tests in `apps/orders/test_pricing.py`. It reads every rate from the tables above on each call, so an edit in the admin applies to the next quote. Assumptions to confirm: the window curve is linear (1% at the start, maximum at the midpoint, 0 at the end); amounts round to the cent, half up; the split is taken over the final total including the cash surcharge, and the API reserve takes any rounding remainder.
