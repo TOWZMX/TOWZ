@@ -40,6 +40,14 @@ def error(code: str, http=status.HTTP_400_BAD_REQUEST):
     return Response({"codigo": code}, status=http)
 
 
+def revocar_sesiones(usuario):
+    """Blacklist every refresh token of this person, so a password change or reset ends all earlier sessions."""
+    from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+
+    for t in OutstandingToken.objects.filter(user=usuario):
+        BlacklistedToken.objects.get_or_create(token=t)
+
+
 def emitir_tokens(usuario):
     refresh = RefreshToken.for_user(usuario)
     refresh["rol"] = usuario.rol
@@ -219,6 +227,7 @@ class MeView(APIView):
         if u.rol in ROLES_STAFF:
             return error("cuenta_de_personal_no_se_elimina_aqui", status.HTTP_403_FORBIDDEN)
         with transaction.atomic():
+            revocar_sesiones(u)
             u.identidades_sociales.all().delete()
             u.nombre_pila, u.apellidos, u.telefono, u.avatar_url, u.rfc_facturacion = "Usuario eliminado", "", "", "", ""
             u.clabe_operador, u.licencia_numero = "", ""
@@ -241,6 +250,7 @@ class CambiarPasswordView(APIView):
         u.set_password(s.validated_data["password_nueva"])
         u.requiere_cambio_password = False
         u.save()
+        revocar_sesiones(u)
         return Response(emitir_tokens(u))
 
 
@@ -285,6 +295,7 @@ class RestablecerPasswordView(APIView):
         u.correo_verificado = True  # they received the link at this address
         u.requiere_cambio_password = False
         u.save()
+        revocar_sesiones(u)
         return Response({"detalle": "Contraseña actualizada."})
 
 

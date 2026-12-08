@@ -25,6 +25,7 @@ JWT: a short access token (15 minutes) and a rotating refresh token (30 days, ol
 - Admin creates or assigns only roles below admin. Only a superusuario creates admin or another superusuario, and the maximum (default 2, editable) is enforced. Admins cannot edit admin or superusuario accounts. Nobody changes their own role or status.
 - Surnames, phone, email, RFC, CLABE and license are not in the restricted serializer at all, so they cannot leak.
 - Role and status changes, and account creation, are written to the audit log.
+- Changing or resetting a password, or deleting the account, revokes every earlier refresh token (all other sessions end). To revoke everything at once in an emergency, change `DJANGO_SECRET_KEY`: tokens are signed with it. Never paste or screenshot login responses: the refresh token is a 30-day key.
 - Login, registration and email endpoints are throttled. The counters live in each server process for now; move them to Redis before running several instances.
 
 ## Settings to supply later

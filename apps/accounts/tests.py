@@ -416,3 +416,37 @@ class BootstrapSuperusuarioTests(TestCase):
         self.assertFalse(Usuario.objects.exists())
         self.assertIn("rechazada", out)
         self.assertNotIn("12345678", out)
+
+
+class SesionesTests(Base):
+    def login(self, u):
+        return self.c.post("/api/auth/login/", {"correo": u.correo, "password": PW, "app": "cliente"}, format="json").json()
+
+    def refresh_ok(self, tokens):
+        return self.c.post("/api/auth/refresh/", {"refresh": tokens["refresh"]}, format="json").status_code == 200
+
+    def test_changing_the_password_ends_every_earlier_session(self):
+        u = crear("a@x.com")
+        viejo, otro_dispositivo = self.login(u), self.login(u)
+        self.c.credentials(HTTP_AUTHORIZATION="Bearer " + viejo["access"])
+        r = self.c.post("/api/auth/cambiar-password/", {"password_actual": PW, "password_nueva": "otra-contraseña-9"}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.c.credentials()
+        self.assertFalse(self.refresh_ok(viejo))
+        self.assertFalse(self.refresh_ok(otro_dispositivo))
+        self.assertTrue(self.refresh_ok(r.json()))  # the session that changed it keeps working
+
+    def test_password_reset_ends_every_earlier_session(self):
+        u = crear("a@x.com")
+        robado = self.login(u)
+        self.c.post("/api/auth/olvide-password/", {"correo": "a@x.com"}, format="json")
+        self.c.post("/api/auth/restablecer-password/", {"token": token_en_correo(mail.outbox[0]), "password_nueva": "nueva-contraseña-7"}, format="json")
+        self.assertFalse(self.refresh_ok(robado))
+
+    def test_deleting_the_account_ends_its_sessions(self):
+        u = crear("a@x.com")
+        t = self.login(u)
+        self.c.credentials(HTTP_AUTHORIZATION="Bearer " + t["access"])
+        self.assertEqual(self.c.delete("/api/auth/me/", {"confirmacion": "ELIMINAR", "password": PW}, format="json").status_code, 204)
+        self.c.credentials()
+        self.assertFalse(self.refresh_ok(t))
