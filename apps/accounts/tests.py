@@ -383,3 +383,36 @@ class DirectoryTests(Base):
         r = self.c.post("/api/usuarios/", {"correo": "hijo@x.com", "nombre_pila": "H", "rol": "operador", "parent_socio": str(socio.pk), "organizacion": str(org.pk)}, format="json")
         self.assertEqual(r.status_code, 201, r.content)
         self.assertTrue(Usuario.objects.get(correo="hijo@x.com").pendiente_validacion)
+
+
+class BootstrapSuperusuarioTests(TestCase):
+    def run_cmd(self, **env):
+        from django.core.management import call_command
+        from io import StringIO
+
+        out = StringIO()
+        with mock.patch.dict("os.environ", env, clear=False):
+            call_command("bootstrap_superusuario", stdout=out, stderr=out)
+        return out.getvalue()
+
+    def test_does_nothing_without_variables(self):
+        self.run_cmd(BOOTSTRAP_SUPERUSER_EMAIL="", BOOTSTRAP_SUPERUSER_PASSWORD="")
+        self.assertFalse(Usuario.objects.exists())
+
+    def test_creates_the_first_superuser_who_can_open_central(self):
+        self.run_cmd(BOOTSTRAP_SUPERUSER_EMAIL="Jefa@Towz.mx", BOOTSTRAP_SUPERUSER_PASSWORD="una-clave-larga-9")
+        u = Usuario.objects.get()
+        self.assertEqual((u.correo, u.rol, u.correo_verificado), ("jefa@towz.mx", "superusuario", True))
+        r = APIClient().post("/api/auth/login/", {"correo": "jefa@towz.mx", "password": "una-clave-larga-9", "app": "central"}, format="json")
+        self.assertEqual(r.status_code, 200)
+
+    def test_is_idempotent_and_never_adds_a_second_one(self):
+        self.run_cmd(BOOTSTRAP_SUPERUSER_EMAIL="a@towz.mx", BOOTSTRAP_SUPERUSER_PASSWORD="una-clave-larga-9")
+        self.run_cmd(BOOTSTRAP_SUPERUSER_EMAIL="b@towz.mx", BOOTSTRAP_SUPERUSER_PASSWORD="otra-clave-larga-9")
+        self.assertEqual(list(Usuario.objects.values_list("correo", flat=True)), ["a@towz.mx"])
+
+    def test_weak_password_is_refused(self):
+        out = self.run_cmd(BOOTSTRAP_SUPERUSER_EMAIL="a@towz.mx", BOOTSTRAP_SUPERUSER_PASSWORD="12345678")
+        self.assertFalse(Usuario.objects.exists())
+        self.assertIn("rechazada", out)
+        self.assertNotIn("12345678", out)

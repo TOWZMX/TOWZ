@@ -30,3 +30,7 @@ JWT: a short access token (15 minutes) and a rotating refresh token (30 days, ol
 ## Settings to supply later
 
 Google client ID, Facebook app ID and secret, and an email provider (see `.env.example`). Until then those paths fail closed. Facebook tokens are checked against our own app id, so a token from any other app is rejected. The Google and Facebook calls are tested with mocks only; they need one real sign-in on staging once the keys exist.
+
+## First superusuario
+
+Set `BOOTSTRAP_SUPERUSER_EMAIL` and `BOOTSTRAP_SUPERUSER_PASSWORD` (and optionally `BOOTSTRAP_SUPERUSER_NAME`) as Railway variables. The container runs `bootstrap_superusuario` on every start. It creates the account only if both are set and no active superusuario exists, and it refuses weak passwords. Delete the password variable right after the first deploy that creates the account. Later superusuarios are created by an existing one through `POST /api/usuarios/` (maximum set in the global settings, default 2).
