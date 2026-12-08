@@ -9,15 +9,15 @@ Status: December 2026. Revisit when development starts.
 - Two repositories: one for the backend, one for the front ends.
 - We make any changes to the front ends' data layers, but only after the manager approves them.
 
-## 2. First release scope (Q15, our recommendation, to be confirmed at kickoff)
+## 2. First release scope (Q15, confirmed by the manager's answers)
 
 - Email login with password hashing and email confirmation.
 - Cash payments.
 - One trip working end to end (request, dispatch, tracking, completion).
 - Chat stored on the server.
 - Push notifications.
-- Added by later decisions: card payments through Conekta (for now), CFDI invoicing (our team confirmed it is in the first release), social login with Google and Facebook (phase 1).
-- Not in the first release: Apple app (web and Google Play first), masked VoIP calls (our recommendation, pending manager answer).
+- Also in the first release: card payments through Conekta (pre-authorize at request, capture at completion), CFDI 4.0 invoicing, social login with Google and Facebook, the viewer portal for government and companies, weekly SPEI owner payouts.
+- Not in the first release: Apple app (web and Google Play first), masked VoIP calls (Phase 2; backend endpoints and the `voip_activo` flag stay ready), SMS codes at sign-up.
 
 ## 3. Data and environments (Q16)
 
@@ -36,11 +36,11 @@ Status: December 2026. Revisit when development starts.
 
 - Central is desktop only. The client and driver apps are mobile first.
 - Conekta is the card processor for now. We create the Conekta account. Conekta supports SPEI payouts to third-party CLABE accounts, but only after the account executive enables it and a fee agreement is signed.
-- Owner payouts: weekly by default, as a setting in the admin portal (our assumption).
+- Owner payouts: weekly by default, configurable in Central (confirmed, Q19).
 - Chat photos: both client and driver can send them.
 - The partner contract link (`contrato_url`) is provided by our team.
 - The five camera overlay images will be provided to us.
-- Accounts (Q14): we create the service accounts; the manager owns the towz.mx domain (we need DNS access); we own the Google Play Console and GitHub accounts; the manager owns and pays for Railway (we are added as project members); we help with the Apple and Meta approvals and need the client's legal details when requested.
+- Accounts (Q14, manager's answer): all service accounts are registered under the development company, with @towz.mx mailboxes. The manager owns the towz.mx domain (we need DNS access). We own GitHub and Google Play. Railway region must move from US East to US West or US Central.
 
 ## 6. Reminders for the build
 
@@ -50,4 +50,4 @@ Status: December 2026. Revisit when development starts.
 
 ## 7. Open with the manager (see the manager document)
 
-Money split and tariffs, dispatch rules, statuses and cancellation, database engine, hosting, invoicing issuer and PAC, card charge timing, refunds, legal texts and data retention, expected volume, missing files.
+The manager has answered the questions; the official rules are in `docs/business-rules.md`. Still open: toll billing wording, 2027 to 2029 holiday data, whose RFC the PAC account uses (CSD belongs to Grúa Zavala), mailbox hosting provider, and the manager's written approval for each front-end change (Q10).
