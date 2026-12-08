@@ -1,4 +1,4 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 
 from .models import ChatMensaje, FolioContador, ManiobraEvidencia, Orden, OrdenEstatusHistorial
 
@@ -16,6 +16,14 @@ class OrdenAdmin(admin.ModelAdmin):
     raw_id_fields = ("cliente", "operador", "unidad", "organizacion_cliente", "organizacion_socio", "cancelado_por")
     readonly_fields = ("share_token",)
     inlines = [HistorialInline]
+    actions = ["reintentar_pago_pendiente"]
+
+    @admin.action(description="Reintentar cobro o liberación pendiente de tarjeta")
+    def reintentar_pago_pendiente(self, request, queryset):
+        from apps.payments.service import procesar_pendiente
+
+        hechos = sum(procesar_pendiente(o.pk) for o in queryset.filter(pago_pendiente__isnull=False))
+        self.message_user(request, f"Pagos completados: {hechos}", messages.INFO)
 
 
 admin.site.register(ManiobraEvidencia)

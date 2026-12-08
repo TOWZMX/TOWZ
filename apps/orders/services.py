@@ -15,6 +15,8 @@ from apps.billing.models import MovimientoCuentaCorriente, TipoMovimiento
 from apps.catalogs.models import ConfiguracionGlobal
 from apps.fleet.models import EstatusUnidad, UbicacionPing, UnidadFlotilla
 
+from apps.payments import service as pagos
+
 from .geo import haversine_km
 from .models import (
     CanalOrigen, EstatusOrden, EstatusPago, ManiobraEvidencia, MetodoPago, Orden, OrdenEstatusHistorial, siguiente_folio,
@@ -226,6 +228,8 @@ def avanzar(orden_id, usuario, nuevo: str, lat=None, lng=None) -> Orden:
             _completar(orden, ahora)
         orden.estatus = nuevo
         orden.save()
+        if nuevo == EstatusOrden.COMPLETADA:
+            pagos.programar(orden, "capturar", orden.total_final)  # card: capture the held amount after commit
         if nuevo in ESTATUS_UNIDAD:
             orden.unidad.estatus_operativo = ESTATUS_UNIDAD[nuevo]
             orden.unidad.save(update_fields=["estatus_operativo"])
@@ -235,7 +239,6 @@ def avanzar(orden_id, usuario, nuevo: str, lat=None, lng=None) -> Orden:
 
 def _completar(orden, ahora):
     orden.ts_fin = ahora
-    orden.monto_capturado = orden.total_final if orden.metodo_pago == MetodoPago.CONEKTA_TARJETA else None
     orden.unidad.estatus_operativo = EstatusUnidad.DISPONIBLE
     orden.unidad.save(update_fields=["estatus_operativo"])
     if orden.metodo_pago == MetodoPago.EFECTIVO:
@@ -309,6 +312,8 @@ def cancelar(orden_id, usuario, motivo=None, razon="") -> Orden:
             orden.unidad.estatus_operativo = EstatusUnidad.DISPONIBLE
             orden.unidad.save(update_fields=["estatus_operativo"])
         registrar_estatus(orden, usuario)
+        # Card: free cancellation releases the hold; otherwise capture the charge (never more than the total).
+        pagos.programar(orden, "capturar", min(c.cargo, orden.total_final)) if c.cargo > 0 else pagos.programar(orden, "liberar")
         if es_admin and not es_cliente:
             registrar(usuario, "central", "orden_cancelada_por_central", folio=orden.folio_global or "", cargo=str(c.cargo))
     return orden

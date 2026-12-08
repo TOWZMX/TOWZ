@@ -1,5 +1,6 @@
 """TOWZ backend settings. All configuration comes from environment variables."""
 import os
+import sys
 from pathlib import Path
 
 import dj_database_url
@@ -46,6 +47,7 @@ INSTALLED_APPS = [
     "apps.orders",
     "apps.billing",
     "apps.audit",
+    "apps.payments",
 ]
 
 AUTH_USER_MODEL = "accounts.Usuario"
@@ -156,6 +158,19 @@ URL_APP_CENTRAL = os.environ.get("URL_APP_CENTRAL", "https://central.towz.mx").r
 GOOGLE_CLIENT_IDS = [x.strip() for x in os.environ.get("GOOGLE_CLIENT_IDS", "").split(",") if x.strip()]
 FACEBOOK_APP_ID = os.environ.get("FACEBOOK_APP_ID", "")
 FACEBOOK_APP_SECRET = os.environ.get("FACEBOOK_APP_SECRET", "")
+
+# Card payments (Conekta). Keys come from the environment now; later from Central's Control Panel.
+CONEKTA_PRIVATE_KEY = os.environ.get("CONEKTA_PRIVATE_KEY", "")
+CONEKTA_PUBLIC_KEY = os.environ.get("CONEKTA_PUBLIC_KEY", "")
+CONEKTA_API_URL = os.environ.get("CONEKTA_API_URL", "https://api.conekta.io")
+CONEKTA_API_VERSION = os.environ.get("CONEKTA_API_VERSION", "2.1.0")
+# Optional shared secret added to the webhook address as ?t=... so strangers cannot even trigger a re-read.
+CONEKTA_WEBHOOK_TOKEN = os.environ.get("CONEKTA_WEBHOOK_TOKEN", "")
+# Enables the superuser-only staging smoke test of the Conekta integration. Keep false in production.
+CONEKTA_SMOKE_TEST = env_bool("CONEKTA_SMOKE_TEST", False)
+PAYMENTS_GATEWAY = os.environ.get("PAYMENTS_GATEWAY", "apps.payments.conekta.ConektaGateway")
+if len(sys.argv) > 1 and sys.argv[1] == "test":
+    PAYMENTS_GATEWAY = "apps.payments.testing.FakeGateway"  # tests never call the real processor
 
 API_DOCS = env_bool("API_DOCS", False)
 

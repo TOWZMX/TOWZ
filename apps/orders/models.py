@@ -153,6 +153,10 @@ class Orden(UUIDModel):
     estatus_pago = models.CharField(max_length=15, choices=EstatusPago.choices, default=EstatusPago.SIN_PAGO)
     conekta_order_id = models.CharField(max_length=80, blank=True)
     monto_capturado = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    monto_reembolsado = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    # What to do with the held card amount ({"accion": "capturar"|"liberar", "monto": "..."}), until Conekta confirms it.
+    pago_pendiente = models.JSONField(null=True, blank=True)
+    pago_error = models.CharField(max_length=100, blank=True)
 
     # Split snapshot: percentages can change later, so each order keeps its own amounts.
     payout_socio_monto = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)

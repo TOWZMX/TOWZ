@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.db.models import Q
+from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, status, viewsets
@@ -13,6 +14,8 @@ from rest_framework.views import APIView
 from apps.accounts.models import RolUsuario
 from apps.accounts.permissions import rol_requerido
 from apps.catalogs.models import ConfiguracionGlobal
+from apps.payments import service as pagos
+from apps.payments.errors import PagoError, PagoRechazado, PagosNoDisponibles
 from apps.fleet.models import UnidadFlotilla
 
 from . import serializers as sz
@@ -65,7 +68,7 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Crea
     PERMISOS = {
         "create": [EsCliente], "cotizar": [EsCliente], "calificar": [EsCliente],
         "ofertas": [EsOperador], "aceptar": [EsOperador], "avanzar": [EsOperador], "soltar": [EsOperador], "evidencia": [EsOperador],
-        "asignar": [EsAdmin],
+        "asignar": [EsAdmin], "reembolsar": [EsAdmin],
     }
 
     def get_permissions(self):
@@ -118,9 +121,27 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Crea
             destino_tipo=d.get("destino_tipo", ""), destino_detalle=d.get("destino_detalle", ""),
             foto_contexto_cliente_url=d.get("foto_contexto_cliente_url", ""),
         )
+        card = orden.metodo_pago == MetodoPago.CONEKTA_TARJETA
+        if card:
+            if not d.get("token_tarjeta"):
+                return Response({"codigo": "token_tarjeta_requerido"}, status=400)
+            if not pagos.gateway().configurado():
+                return Response({"codigo": "pagos_no_configurados"}, status=503)
         aplicar_precio_a_orden(orden, distancia_confiable(d), guardar=False)
         orden.save()
         services.registrar_estatus(orden, request.user)
+        if card:
+            try:
+                pagos.preautorizar_orden(orden, d["token_tarjeta"])
+            except PagoError as e:
+                # Declined, or the processor could not be reached: the order never starts searching.
+                orden.estatus, orden.ts_fin = "cancelada", timezone.now()
+                orden.cancelacion_regla, orden.cancelacion_razon = "", f"pago:{e.codigo}"
+                orden.save(update_fields=["estatus", "ts_fin", "cancelacion_regla", "cancelacion_razon"])
+                services.registrar_estatus(orden, request.user)
+                if not isinstance(e, PagoRechazado | PagosNoDisponibles):
+                    raise
+                return Response({"codigo": e.codigo}, status=402 if isinstance(e, PagoRechazado) else 503)
         return Response(sz.OrdenSerializer(orden, context=self.get_serializer_context()).data, status=status.HTTP_201_CREATED)
 
     @extend_schema(request=sz.CalificarSerializer, responses={200: None})
@@ -214,6 +235,21 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Crea
         return Response(s.data)
 
     # ---- Central ----
+    @extend_schema(request=sz.ReembolsoSerializer, responses={200: None})
+    @action(detail=True, methods=["post"])
+    def reembolsar(self, request, pk=None):
+        """Refund a captured card payment, in full or in part. Admin only; always audited."""
+        o = get_object_or_404(Orden, pk=pk)
+        s = sz.ReembolsoSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        try:
+            monto = pagos.reembolsar(o, request.user, s.validated_data.get("monto"), s.validated_data["razon"])
+        except PagosNoDisponibles as e:
+            return Response({"codigo": e.codigo}, status=503)
+        except PagoError as e:
+            return Response({"codigo": e.codigo}, status=409 if e.codigo != "monto_invalido" else 400)
+        return Response({"reembolsado": monto})
+
     @extend_schema(request=sz.AsignarSerializer, responses={200: sz.OrdenSerializer})
     @action(detail=True, methods=["post"])
     def asignar(self, request, pk=None):

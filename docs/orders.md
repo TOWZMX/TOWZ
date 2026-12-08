@@ -34,8 +34,8 @@ Code: `apps/orders/services.py` (rules), `views.py` (endpoints), `pricing.py` (m
 
 - **Simultaneous accepts:** the manager said a tie goes to the shortest road distance. We resolve by who reaches the database lock first, which is the practical meaning of "first to accept". A literal tie-breaker would need a short waiting window; not built.
 - **Distance:** straight-line distance between points is used for the rings and as a floor for quotes until a routing service is chosen (Q17). It underestimates road distance.
-- **Card orders** are not offered to operators until `estatus_pago` is `preautorizado`. The Conekta pre-authorization and capture are not built yet, so card orders wait.
+- **Card orders** are offered to operators only while the amount is held on the card. See `docs/payments.md`.
 - **Cash debt** is TOWZ 23% plus the 2% reserve. Confirm that the reserve is owed by the owner too.
 - **Lifting a cash suspension** is manual for now (edit the fleet in admin). No automatic lift and no settlement endpoint yet.
-- **Cancellation charges** are recorded on the order but not collected: no card capture and no cash debt for them yet.
-- **Not built yet:** orders created from Central by phone, the viewer portal's orders, push notifications (FCM), file upload for photos (evidence takes URLs), license-expiry blocking, refunds, and the weekly payouts.
+- **Cancellation charges:** for card orders they are captured automatically (`docs/payments.md`). For cash orders they are recorded on the order but not collected: no cash debt for them yet.
+- **Not built yet:** orders created from Central by phone, the viewer portal's orders, push notifications (FCM), file upload for photos (evidence takes URLs), license-expiry blocking, and the weekly payouts.

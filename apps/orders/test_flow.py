@@ -65,6 +65,8 @@ def payload(**kw):
 
 
 def pedir(c, **kw):
+    if kw.get("metodo_pago") == "conekta_tarjeta":
+        kw.setdefault("token_tarjeta", "tok_ok")  # the test gateway approves it and holds the amount
     r = c.post("/api/ordenes/", payload(**kw), format="json")
     assert r.status_code == 201, r.content
     return Orden.objects.get(pk=r.json()["id"])
@@ -180,12 +182,13 @@ class DespachoTests(TestCase):
         for w in (b, off, pend):
             self.assertEqual(self.ofertas(w.op), [], w.op.correo)
 
-    def test_card_orders_wait_for_preauthorization(self):
+    def test_card_orders_are_offered_only_while_the_amount_is_held(self):
         m = Mundo()
         o = pedir(self.c, metodo_pago="conekta_tarjeta")
-        self.assertEqual(self.ofertas(m.op), [])
-        Orden.objects.filter(pk=o.pk).update(estatus_pago="preautorizado")
+        self.assertEqual(o.estatus_pago, "preautorizado")
         self.assertEqual(len(self.ofertas(m.op)), 1)
+        Orden.objects.filter(pk=o.pk).update(estatus_pago="sin_pago")
+        self.assertEqual(self.ofertas(m.op), [])
 
     def test_suspended_fleet_gets_no_cash_orders_but_card_ones(self):
         m = Mundo()
@@ -193,8 +196,7 @@ class DespachoTests(TestCase):
         m.org.save()
         pedir(self.c, metodo_pago="efectivo")
         self.assertEqual(self.ofertas(m.op), [])
-        o = pedir(self.c, metodo_pago="conekta_tarjeta")
-        Orden.objects.filter(pk=o.pk).update(estatus_pago="preautorizado")
+        pedir(self.c, metodo_pago="conekta_tarjeta")
         self.assertEqual(len(self.ofertas(m.op)), 1)
 
     def test_nearest_first(self):
@@ -437,7 +439,6 @@ class AvanceTests(TestCase):
 
     def test_card_trip_creates_no_cash_debt(self):
         o2 = pedir(self.c, metodo_pago="conekta_tarjeta")
-        Orden.objects.filter(pk=o2.pk).update(estatus_pago="preautorizado")
         m2 = Mundo("2", 1)
         c2 = api(m2.op)
         c2.post(f"/api/ordenes/{o2.pk}/aceptar/", {"unidad": str(m2.unidad.pk)}, format="json")

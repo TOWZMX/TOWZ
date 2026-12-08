@@ -24,7 +24,7 @@ VISTAS = {
         "share_token", "canal_origen", "organizacion_cliente", "organizacion_socio", "subtotal_base", "porcentaje_extra_aplicado",
         "sobrecargo_efectivo_monto", "total_final", "desglose_precio", "estatus_pago", "monto_capturado", "payout_socio_monto",
         "payout_towz_monto", "payout_api_monto", "payout_operador_monto", "payout_estatus", "cancelacion_cargo", "cancelacion_regla",
-        "cancelacion_razon", "cancelado_por", "calificacion_estrellas", "calificacion_comentario", "operadores_excluidos",
+        "cancelacion_razon", "cancelado_por", "monto_reembolsado", "pago_pendiente", "pago_error", "calificacion_estrellas", "calificacion_comentario", "operadores_excluidos",
         "segundos_buscando", "alerta_central", "busqueda_agotada", "folio_oficio", "foto_contexto_cliente_url",
     ],
 }
@@ -102,6 +102,13 @@ class CrearOrdenSerializer(CotizarSerializer):
     destino_tipo = serializers.CharField(max_length=40, required=False, allow_blank=True)
     destino_detalle = serializers.CharField(max_length=300, required=False, allow_blank=True)
     foto_contexto_cliente_url = serializers.URLField(required=False, allow_blank=True)
+    # Card payments: the app turns the card into a token with Conekta's public key; the number never reaches us.
+    token_tarjeta = serializers.CharField(required=False, allow_blank=True, max_length=120)
+
+
+class ReembolsoSerializer(serializers.Serializer):
+    monto = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, min_value=Decimal("0.01"))
+    razon = serializers.CharField(max_length=200, required=False, default="requested_by_customer")
 
 
 class AceptarSerializer(serializers.Serializer):
