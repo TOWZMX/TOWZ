@@ -15,7 +15,7 @@ Code: `apps/orders/services.py` (rules), `views.py` (endpoints), `pricing.py` (m
 | `POST ordenes/:id/aceptar/` | operator, owner | The handshake. |
 | `POST ordenes/:id/soltar/` | operator | Gives the order back before pickup; it re-enters the search skipping that operator. |
 | `POST ordenes/:id/avanzar/` | operator | `en_origen`, `maniobra`, `en_traslado`, `descenso`, `completada`, in that order only. |
-| `GET PUT ordenes/:id/evidencia/` | operator | Photos, signature and report. Required before `completada`. |
+| `GET PUT ordenes/:id/evidencia/` | operator | Photos, signature and report. Required before `completada`. Photo links must come from `POST archivos/` (see `docs/files.md`). |
 | `POST ordenes/:id/asignar/` | admin | Central's manual assignment; skips the distance ring. |
 | `POST ordenes/central/cotizar/` | admin, servicio_cliente | The dispatcher quotes a caller: only the total, never the breakdown. |
 | `POST ordenes/central/` | admin, servicio_cliente | Creates an order taken by phone (below). Returns the total and the public tracking link to give the caller. |
@@ -50,4 +50,4 @@ Code: `apps/orders/services.py` (rules), `views.py` (endpoints), `pricing.py` (m
 - **Lifting a cash suspension** is manual for now (edit the fleet in admin). No automatic lift and no settlement endpoint yet.
 - **Cancellation charges:** for card orders they are captured automatically (`docs/payments.md`). For cash orders they are recorded on the order but not collected: no cash debt for them yet.
 - **Phone orders, assumptions to confirm:** `servicio_cliente` (the call center) may create and quote them and sees the total; cards are not taken by phone (no secure way to take a card number; a payment link is the future option); a phone-only client is not merged into an account automatically when the person registers later (needs a verified phone); the phone match is exact, so a registered account whose phone was saved with spaces will not match; only admins can use manual assignment today (`asignar`), so a `servicio_cliente` dispatcher cannot, which may need to change.
-- **Not built yet:** the viewer portal's orders, push notifications (FCM), file upload for photos (evidence takes URLs), license-expiry blocking, and the weekly payouts.
+- **Not built yet:** the viewer portal's orders, push notifications (FCM), license-expiry blocking, and the weekly payouts.

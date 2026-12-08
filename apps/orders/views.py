@@ -117,7 +117,7 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Crea
 
     @extend_schema(request=sz.CrearOrdenSerializer, responses={201: sz.OrdenSerializer})
     def create(self, request, *args, **kwargs):
-        s = sz.CrearOrdenSerializer(data=request.data)
+        s = sz.CrearOrdenSerializer(data=request.data, context={"request": request})
         s.is_valid(raise_exception=True)
         d = s.validated_data
         if d["metodo_pago"] not in metodos_permitidos(request.user):
@@ -291,7 +291,7 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Crea
             return Response(sz.EvidenciaSerializer(existente).data if existente else {}, status=200 if existente else 404)
         if o.estatus not in (EstatusOrden.MANIOBRA, EstatusOrden.EN_TRASLADO, EstatusOrden.DESCENSO):
             return Response({"codigo": "estatus_no_permite_evidencia"}, status=409)
-        s = sz.EvidenciaSerializer(existente, data=request.data)
+        s = sz.EvidenciaSerializer(existente, data=request.data, context={"request": request, "orden": o})
         s.is_valid(raise_exception=True)
         s.save(orden=o)
         return Response(s.data)

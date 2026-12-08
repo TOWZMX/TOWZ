@@ -164,6 +164,11 @@ class ConfiguracionGlobal(models.Model):
     folio_prefijo_central = models.CharField(max_length=4, default="TWC")  # orders created by Central dispatch
     folio_prefijo_gobierno = models.CharField(max_length=4, default="TWG")  # government and authorities only
 
+    # Uploaded photos. The apps already shrink them; the server re-encodes as a safety net (strips location data).
+    foto_max_mb = models.PositiveSmallIntegerField(default=8)
+    foto_lado_max_px = models.PositiveSmallIntegerField(default=1600)
+    foto_calidad_jpeg = models.PositiveSmallIntegerField(default=80)
+
     # Staff
     max_superusuarios = models.PositiveSmallIntegerField(default=2)
 

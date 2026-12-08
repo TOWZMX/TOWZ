@@ -34,7 +34,7 @@ class Base(TestCase):
             self.op.post(f"/api/ordenes/{o.pk}/avanzar/", {"estatus": e}, format="json")
 
     def completar(self, o):
-        self.op.put(f"/api/ordenes/{o.pk}/evidencia/", evidencia_ok(), format="json")
+        self.op.put(f"/api/ordenes/{o.pk}/evidencia/", evidencia_ok(self.op, o), format="json")
         with self.captureOnCommitCallbacks(execute=True):
             r = self.op.post(f"/api/ordenes/{o.pk}/avanzar/", {"estatus": "completada"}, format="json")
         self.assertEqual(r.status_code, 200, r.content)

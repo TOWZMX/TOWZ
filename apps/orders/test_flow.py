@@ -41,15 +41,18 @@ class Mundo:
             lat=km(distancia), lng=LNG, ultimo_ping_ts=timezone.now() - timedelta(hours=1))
 
 
+HOST_PRUEBA = "api.towz.test"  # Django's URL validator rejects hosts without a dot, such as the default "testserver"
+
+
 def cliente_api(correo="cli@x.com", **kw):
     u = usuario(correo, RolUsuario.CLIENTE, **kw)
-    c = APIClient()
+    c = APIClient(SERVER_NAME=HOST_PRUEBA)
     c.force_authenticate(u)
     return u, c
 
 
 def api(u):
-    c = APIClient()
+    c = APIClient(SERVER_NAME=HOST_PRUEBA)
     c.force_authenticate(u)
     return c
 
@@ -72,8 +75,28 @@ def pedir(c, **kw):
     return Orden.objects.get(pk=r.json()["id"])
 
 
-def evidencia_ok():
-    f = "https://files.example/x.jpg"
+def png_bytes(lado=40):
+    import io
+
+    from PIL import Image
+
+    b = io.BytesIO()
+    Image.new("RGB", (lado, lado), (200, 30, 30)).save(b, "PNG")
+    return b.getvalue()
+
+
+def subir_foto(c, orden, proposito="evidencia"):
+    """Upload a real (tiny) photo through the API and return its address."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    r = c.post("/api/archivos/", {"archivo": SimpleUploadedFile("f.png", png_bytes(), "image/png"), "proposito": proposito,
+                                   "orden": str(orden.pk)}, format="multipart")
+    assert r.status_code == 201, r.content
+    return r.json()["url"]
+
+
+def evidencia_ok(c, orden):
+    f = subir_foto(c, orden)
     return {"vehiculo_segmento": "civil", "marca": "Nissan", "modelo": "Versa", "placas_vehiculo": "ABC123", "color": "Rojo",
             "foto_placa_url": f, "foto_frente_url": f, "foto_izquierdo_url": f, "foto_trasero_url": f, "foto_derecho_url": f}
 
@@ -389,12 +412,12 @@ class AvanceTests(TestCase):
         self.assertEqual(self.avanzar("completada").json()["codigo"], "falta_evidencia")
 
     def test_evidence_only_after_loading_starts(self):
-        r = self.op.put(f"/api/ordenes/{self.o.pk}/evidencia/", evidencia_ok(), format="json")
+        r = self.op.put(f"/api/ordenes/{self.o.pk}/evidencia/", evidencia_ok(self.op, self.o), format="json")
         self.assertEqual(r.status_code, 409)
 
     def test_full_cash_trip_records_what_the_owner_owes(self):
         self.recorrer_hasta("descenso")
-        self.assertEqual(self.op.put(f"/api/ordenes/{self.o.pk}/evidencia/", evidencia_ok(), format="json").status_code, 200)
+        self.assertEqual(self.op.put(f"/api/ordenes/{self.o.pk}/evidencia/", evidencia_ok(self.op, self.o), format="json").status_code, 200)
         self.assertEqual(self.avanzar("completada").status_code, 200)
         self.o.refresh_from_db()
         self.m.unidad.refresh_from_db()
@@ -416,7 +439,7 @@ class AvanceTests(TestCase):
         cfg.limite_credito_efectivo = D("1")
         cfg.save()
         self.recorrer_hasta("descenso")
-        self.op.put(f"/api/ordenes/{self.o.pk}/evidencia/", evidencia_ok(), format="json")
+        self.op.put(f"/api/ordenes/{self.o.pk}/evidencia/", evidencia_ok(self.op, self.o), format="json")
         self.avanzar("completada")
         self.m.org.refresh_from_db()
         self.assertTrue(self.m.org.efectivo_suspendido)
@@ -432,7 +455,7 @@ class AvanceTests(TestCase):
         cfg.limite_credito_efectivo = D("1")
         cfg.save()
         self.recorrer_hasta("descenso")
-        self.op.put(f"/api/ordenes/{self.o.pk}/evidencia/", evidencia_ok(), format="json")
+        self.op.put(f"/api/ordenes/{self.o.pk}/evidencia/", evidencia_ok(self.op, self.o), format="json")
         self.avanzar("completada")
         self.m.org.refresh_from_db()
         self.assertFalse(self.m.org.efectivo_suspendido)
@@ -444,14 +467,14 @@ class AvanceTests(TestCase):
         c2.post(f"/api/ordenes/{o2.pk}/aceptar/", {"unidad": str(m2.unidad.pk)}, format="json")
         for e in ("en_origen", "maniobra", "en_traslado", "descenso"):
             c2.post(f"/api/ordenes/{o2.pk}/avanzar/", {"estatus": e}, format="json")
-        c2.put(f"/api/ordenes/{o2.pk}/evidencia/", evidencia_ok(), format="json")
+        c2.put(f"/api/ordenes/{o2.pk}/evidencia/", evidencia_ok(c2, o2), format="json")
         self.assertEqual(c2.post(f"/api/ordenes/{o2.pk}/avanzar/", {"estatus": "completada"}, format="json").status_code, 200)
         self.assertFalse(MovimientoCuentaCorriente.objects.filter(orden=o2).exists())
 
     def test_rating_once_after_completion(self):
         self.assertEqual(self.c.post(f"/api/ordenes/{self.o.pk}/calificar/", {"estrellas": 5}, format="json").status_code, 409)
         self.recorrer_hasta("descenso")
-        self.op.put(f"/api/ordenes/{self.o.pk}/evidencia/", evidencia_ok(), format="json")
+        self.op.put(f"/api/ordenes/{self.o.pk}/evidencia/", evidencia_ok(self.op, self.o), format="json")
         self.avanzar("completada")
         self.assertEqual(self.c.post(f"/api/ordenes/{self.o.pk}/calificar/", {"estrellas": 5, "comentario": "Excelente"}, format="json").status_code, 200)
         self.assertEqual(self.c.post(f"/api/ordenes/{self.o.pk}/calificar/", {"estrellas": 1}, format="json").json()["codigo"], "ya_calificada")

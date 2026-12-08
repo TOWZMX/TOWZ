@@ -5,6 +5,9 @@ from rest_framework import serializers
 from apps.accounts.models import RolUsuario
 from apps.catalogs.models import MotivoCancelacion, UnidadTarifa
 
+from apps.archivos.models import Proposito
+from apps.archivos.validacion import resolver
+
 from .models import CategoriaServicio, ManiobraEvidencia, MetodoPago, Orden
 from .services import alerta_central, busqueda_agotada, segundos_buscando
 
@@ -105,6 +108,9 @@ class CrearOrdenSerializer(CotizarSerializer):
     # Card payments: the app turns the card into a token with Conekta's public key; the number never reaches us.
     token_tarjeta = serializers.CharField(required=False, allow_blank=True, max_length=120)
 
+    def validate_foto_contexto_cliente_url(self, v):
+        return resolver(v, self.context["request"], {Proposito.CONTEXTO}) if v else ""
+
 
 def normalizar_telefono(v: str) -> str:
     """Mexican numbers: keep digits, drop a leading 52, require 10 digits."""
@@ -184,6 +190,42 @@ class AsignarSerializer(serializers.Serializer):
 
 
 class EvidenciaSerializer(serializers.ModelSerializer):
+    """Every photo link must be a file this operator uploaded to TOWZ for this order."""
+
+    CAMPOS_FOTO = ["foto_placa_url", "foto_frente_url", "foto_izquierdo_url", "foto_trasero_url", "foto_derecho_url"]
+
     class Meta:
         model = ManiobraEvidencia
         exclude = ["orden"]
+
+    def validate(self, d):
+        req, orden = self.context.get("request"), self.context.get("orden")
+        if req is None:
+            return d
+        errores = {}
+
+        def comprobar(campo, valor, propositos):
+            try:
+                return resolver(valor, req, propositos, orden)
+            except serializers.ValidationError as e:
+                errores[campo] = e.detail
+                return valor
+
+        for campo in self.CAMPOS_FOTO:
+            if campo in d:
+                d[campo] = comprobar(campo, d[campo], {Proposito.EVIDENCIA})
+        if d.get("firma_cliente_url"):
+            d["firma_cliente_url"] = comprobar("firma_cliente_url", d["firma_cliente_url"], {Proposito.FIRMA})
+        if "fotos_adicionales_urls" in d:
+            d["fotos_adicionales_urls"] = [comprobar("fotos_adicionales_urls", u, {Proposito.EVIDENCIA}) for u in d["fotos_adicionales_urls"]]
+        if errores:
+            raise serializers.ValidationError(errores)
+        return d
+        for campo in self.CAMPOS_FOTO:
+            if campo in d:
+                d[campo] = resolver(d[campo], req, {Proposito.EVIDENCIA}, orden)
+        if d.get("firma_cliente_url"):
+            d["firma_cliente_url"] = resolver(d["firma_cliente_url"], req, {Proposito.FIRMA}, orden)
+        if "fotos_adicionales_urls" in d:
+            d["fotos_adicionales_urls"] = [resolver(u, req, {Proposito.EVIDENCIA}, orden) for u in d["fotos_adicionales_urls"]]
+        return d

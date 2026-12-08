@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "apps.billing",
     "apps.audit",
     "apps.payments",
+    "apps.archivos",
 ]
 
 AUTH_USER_MODEL = "accounts.Usuario"
@@ -122,6 +123,8 @@ REST_FRAMEWORK = {
         "login": os.environ.get("THROTTLE_LOGIN", "10/min"),
         "registro": os.environ.get("THROTTLE_REGISTRO", "5/min"),
         "correo": os.environ.get("THROTTLE_CORREO", "3/min"),
+        "archivos": os.environ.get("THROTTLE_ARCHIVOS", "60/min"),
+        "archivos_ver": os.environ.get("THROTTLE_ARCHIVOS_VER", "600/min"),
     },
 }
 
@@ -171,6 +174,36 @@ CONEKTA_SMOKE_TEST = env_bool("CONEKTA_SMOKE_TEST", False)
 PAYMENTS_GATEWAY = os.environ.get("PAYMENTS_GATEWAY", "apps.payments.conekta.ConektaGateway")
 if len(sys.argv) > 1 and sys.argv[1] == "test":
     PAYMENTS_GATEWAY = "apps.payments.testing.FakeGateway"  # tests never call the real processor
+    ALLOWED_HOSTS = ALLOWED_HOSTS + ["api.towz.test"]
+
+# Uploaded photos live in a private S3-compatible bucket (Railway bucket, Cloudflare R2, AWS S3...). Without a bucket,
+# local disk is used in debug and tests only; outside debug uploads answer 503 because Railway's disk is ephemeral.
+ARCHIVOS_BUCKET = os.environ.get("ARCHIVOS_BUCKET", "")
+if ARCHIVOS_BUCKET:
+    STORAGES["archivos"] = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": ARCHIVOS_BUCKET,
+            "endpoint_url": os.environ.get("ARCHIVOS_ENDPOINT_URL") or None,
+            "region_name": os.environ.get("ARCHIVOS_REGION") or None,
+            "access_key": os.environ.get("ARCHIVOS_ACCESS_KEY_ID", ""),
+            "secret_key": os.environ.get("ARCHIVOS_SECRET_ACCESS_KEY", ""),
+            "addressing_style": os.environ.get("ARCHIVOS_ADDRESSING_STYLE", "virtual"),
+            "signature_version": "s3v4",
+            "default_acl": None,
+            "querystring_auth": True,
+            "querystring_expire": 300,
+            "file_overwrite": False,
+        },
+    }
+else:
+    _ruta = BASE_DIR / "media"
+    if len(sys.argv) > 1 and sys.argv[1] == "test":
+        import tempfile
+
+        _ruta = Path(tempfile.mkdtemp(prefix="towz-archivos-"))
+    STORAGES["archivos"] = {"BACKEND": "django.core.files.storage.FileSystemStorage", "OPTIONS": {"location": str(_ruta)}}
+ARCHIVOS_DISPONIBLES = bool(ARCHIVOS_BUCKET) or DEBUG or (len(sys.argv) > 1 and sys.argv[1] == "test")
 
 API_DOCS = env_bool("API_DOCS", False)
 
