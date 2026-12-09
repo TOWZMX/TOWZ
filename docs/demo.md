@@ -48,3 +48,29 @@ Frontend variables are baked into the build: after changing one, redeploy that s
 - Drive's driver location comes from the device GPS: on a laptop, use the browser's location override to move the unit.
 - Weekly payouts, push notifications, invoicing, viewer portals and the Central control panel are not connected.
 - Central's Agenda and Panel de Control still run on browser storage.
+
+## Moving the truck without a real GPS (demo only)
+
+Set `VITE_DEMO_GPS=true` on the Drive service in Railway and redeploy (the variable is read at build time).
+Drive then ignores the browser's GPS and the position is set from the page:
+
+    window.towzDemoGps(lat, lng)
+
+Run it in the browser console, or have an assistant run it. Typical sequence for one trip:
+
+1. Put the truck near the demo unit: `towzDemoGps(25.6740, -100.3092)`, then slide to Disponible.
+2. After Aceptar, read the order's `origen_lat/lng` and `destino_lat/lng` from `GET /api/ordenes/` and call
+   `towzDemoGps(origen_lat, origen_lng)`: "Iniciar Maniobra" appears at 0 m.
+3. After starting the trip, call `towzDemoGps(destino_lat, destino_lng)`: "Iniciar Descenso" appears.
+
+Remove `VITE_DEMO_GPS` after the demo. In production it does not exist and the real GPS is the only source.
+
+Verified on staging on 9 Dec 2026 with a full trip: request, offer ($297 driver pay), accept, maneuver form with
+5 photos and signature stored in the private bucket, trip, descent, completion, 5-star rating; Central shows
+the order with its split ($742.50 owner, $227.70 TOWZ, $19.80 API reserve of $990.00) and the cash account
+($247.50 owed to TOWZ). The photos in that run came from a synthetic test camera, not a real one.
+
+## Known wording and display issues (fix before recording)
+
+- Cliente's completion screen says a PDF receipt was emailed. No email is sent yet.
+- Central's order detail rounds each share to whole pesos, so the lines appear to add to $991.
