@@ -11,6 +11,7 @@ import { leerConfigCentral, proveedorSocialActivo, metodoPagoActivo } from "../u
 import { useChat } from "../utils/chatComun";
 import { escucharEventos } from "../utils/syncLog";
 import { iniciarNotificaciones, notificar } from "../utils/notificaciones";
+import { sincronizarPagos, tokenizarTarjeta } from "../services/pagos";
 
 /* ================= MARCA ================= */
 const BRAND = { name: "TOWZ" };
@@ -45,6 +46,10 @@ const mensajeError = (e: unknown) => {
     cuenta_inactiva: "Esta cuenta no puede entrar a la app.",
     correo_no_verificado: "Confirma tu correo para entrar.",
     metodo_de_pago_no_permitido: "Ese método de pago no está disponible para tu cuenta.",
+    pago_rechazado: "Tu tarjeta fue rechazada. Prueba con otra tarjeta o paga en efectivo.",
+    pagos_no_disponibles: "El pago con tarjeta no está disponible por ahora. Paga en efectivo o inténtalo en unos minutos.",
+    pagos_no_configurados: "El pago con tarjeta no está disponible por ahora. Paga en efectivo.",
+    token_tarjeta_requerido: "Escribe los datos de tu tarjeta para continuar.",
   } as Record<string, string>)[c] || "No pudimos completar la operación. Inténtalo de nuevo.";
 };
 const BTN = "w-full h-14 rounded-xl font-bold text-lg flex items-center justify-center gap-2 active:scale-[0.98] transition";
@@ -477,6 +482,12 @@ export default function Home() {
   // Estado de la orden activa: se consulta al servidor cada 3 s mientras hay viaje
   // (las notificaciones push llegan después; el sondeo es el respaldo)
   const [ordenServidor, setOrdenServidor] = useState<OrdenApi | null>(null);
+  // Pago con tarjeta: al solicitar el servicio se pide la tarjeta y se obtiene un token de un solo uso
+  const [pidiendoTarjeta, setPidiendoTarjeta] = useState<{ ok: (t: string) => void; cancelar: () => void } | null>(null);
+  const pedirTokenTarjeta = () => new Promise<string | null>(res =>
+    setPidiendoTarjeta({ ok: t => { setPidiendoTarjeta(null); res(t); }, cancelar: () => { setPidiendoTarjeta(null); res(null); } }));
+  // Con la sesión iniciada, el servidor dice si hoy se puede pagar con tarjeta (enciende "Crédito o Débito")
+  useEffect(() => { if (step === "permiso" || step === "mapa") void sincronizarPagos(); }, [step]);
   useEffect(() => {
     if (!ordenActivaId || (step !== "busqueda" && step !== "tracking")) return;
     let vivo = true;
@@ -551,12 +562,20 @@ export default function Home() {
                   onBack={() => setStep("mapa")} errorCotizar={errorCotizar} onConfirm={async () => {
                     if (!origen || !destino || !ruta || quote.total <= 0) return;
                     try {
+                      setErrorCotizar("");
+                      let tokenTarjeta: string | undefined;
+                      if (metodoPagoApi() === "conekta_tarjeta") {
+                        const t = await pedirTokenTarjeta();
+                        if (!t) return; // el cliente cerró la ventana de la tarjeta
+                        tokenTarjeta = t;
+                      }
                       // El servidor calcula el precio, valida el método de pago y crea la orden
                       const orden = await api.crearOrden({
                         tipo_unidad: tipo, distancia_km: ruta.km, metodo_pago: metodoPagoApi(), categoria_servicio: "traslado",
                         origen_direccion: origen.texto.slice(0, 300), origen_lat: origen.lat.toFixed(6), origen_lng: origen.lng.toFixed(6),
                         destino_direccion: destino.texto.slice(0, 300), destino_lat: destino.lat.toFixed(6), destino_lng: destino.lng.toFixed(6),
                         destino_tipo: "particular",
+                        ...(tokenTarjeta ? { token_tarjeta: tokenTarjeta } : {}),
                       });
                       setOrdenActivaId(orden.id); setOrdenServidor(orden);
                       try { localStorage.setItem("towz_viaje_activo", JSON.stringify({ ordenId: orden.id, step: "busqueda", ts: Date.now() })); } catch { /* */ }
@@ -585,6 +604,7 @@ export default function Home() {
                   rutaActiva={rutaChofer} rutaViaje={ruta} orden={ordenServidor} />
               </div>
             )}
+            {pidiendoTarjeta && <VentanaTarjeta onCerrar={pidiendoTarjeta.cancelar} onToken={pidiendoTarjeta.ok} />}
             {/* v11: ventana flotante del CHAT con el conductor (anclada abajo,
                 máx ~65% del marco); el cliente puede adjuntar FOTOS */}
             {chat.abierto && (
@@ -1667,12 +1687,21 @@ function VentanaPaypal({ onCerrar }: { onCerrar: () => void }) {
 /* Ventana flotante para AGREGAR TARJETA de crédito o débito — la tokenización queda
    PENDIENTE de la conexión del API del procesador (Conekta u otro por definir);
    la captura y validación local ya están listas */
-function VentanaTarjeta({ onCerrar }: { onCerrar: () => void }) {
+function VentanaTarjeta({ onCerrar, onToken }: { onCerrar: () => void; onToken?: (token: string) => void }) {
   const [numero, setNumero] = useState("");
   const [vence, setVence] = useState("");
   const [cvv, setCvv] = useState("");
   const [nombre, setNombre] = useState("");
   const [pendiente, setPendiente] = useState(false);
+  const [procesando, setProcesando] = useState(false);
+  const [errorTarjeta, setErrorTarjeta] = useState("");
+  const pagar = async () => {
+    if (!onToken) return;
+    const [mes, aa] = vence.split("/");
+    setProcesando(true); setErrorTarjeta("");
+    try { onToken(await tokenizarTarjeta({ numero, nombre, mes, anio: "20" + aa, cvc: cvv })); }
+    catch (e) { setErrorTarjeta(e instanceof Error ? e.message : "No pudimos validar la tarjeta."); setProcesando(false); }
+  };
   const dig = numero.replace(/\D/g, "");
   const listo = dig.length >= 15 && /^\d{2}\/\d{2}$/.test(vence) && cvv.length >= 3 && nombre.trim().length >= 3;
   const inputCls = "w-full h-12 rounded-xl bg-white/[.07] border border-white/10 px-4 text-white text-sm placeholder:text-white/25 outline-none focus:border-[#FF6B00]/60 transition-colors";
@@ -1683,11 +1712,11 @@ function VentanaTarjeta({ onCerrar }: { onCerrar: () => void }) {
       <div className="bg-neutral-900 border border-orange-900/60 rounded-3xl p-6 w-full max-w-xs" onClick={e => e.stopPropagation()}>
         <div className="flex items-center gap-2.5 mb-1.5">
           <CreditCard className="w-5 h-5 text-orange-500 shrink-0" />
-          <div className="text-white font-bold">Agregar Tarjeta</div>
+          <div className="text-white font-bold">{onToken ? "Pagar con tarjeta" : "Agregar Tarjeta"}</div>
           <div className="ml-auto"><BanderasTarjeta /></div>
         </div>
         <p className="text-neutral-500 text-[11px] mb-4 leading-snug">
-          Crédito o Débito · procesada de forma segura
+          {onToken ? "Se aparta el monto en tu tarjeta y el cobro se hace al terminar el viaje" : "Crédito o Débito · procesada de forma segura"}
         </p>
         {!pendiente ? (
           <>
@@ -1703,9 +1732,10 @@ function VentanaTarjeta({ onCerrar }: { onCerrar: () => void }) {
               <input value={nombre} onChange={e => setNombre(e.target.value)}
                 placeholder="Nombre como aparece en la tarjeta" autoComplete="cc-name" className={inputCls} />
             </div>
-            <button disabled={!listo} onClick={() => listo && setPendiente(true)}
-              className={`${BTN} mt-5 bg-[#FF6B00] text-neutral-950 font-semibold` + (!listo ? " opacity-40" : "")}>
-              Agregar Tarjeta
+            {errorTarjeta && <p className="text-red-400 text-xs mt-3 leading-snug">{errorTarjeta}</p>}
+            <button disabled={!listo || procesando} onClick={() => { if (!listo) return; if (onToken) void pagar(); else setPendiente(true); }}
+              className={`${BTN} mt-5 bg-[#FF6B00] text-neutral-950 font-semibold` + (!listo || procesando ? " opacity-40" : "")}>
+              {procesando ? "Validando…" : onToken ? "Pagar con esta tarjeta" : "Agregar Tarjeta"}
             </button>
           </>
         ) : (

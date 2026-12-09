@@ -126,6 +126,8 @@ export const api = {
   cotizar: (d: { tipo_unidad: string; distancia_km: number; metodo_pago: string }) =>
     peticion<{ total_final: string }>("/ordenes/cotizar/", { cuerpo: d }),
   crearOrden: (d: Record<string, unknown>) => peticion<OrdenApi>("/ordenes/", { cuerpo: d }),
+  /* pagos: el servidor dice si puede cobrar con tarjeta y da la llave PÚBLICA para tokenizar (el número de tarjeta nunca llega a nuestro servidor) */
+  pagosConfig: () => peticion<{ configurado: boolean; public_key: string }>("/pagos/config/"),
   orden: (id: string) => peticion<OrdenApi>(`/ordenes/${id}/`),
   cancelar: (id: string, razon: string) => peticion<OrdenApi>(`/ordenes/${id}/cancelar/`, { cuerpo: { razon } }),
   calificar: (id: string, estrellas: number, comentario = "") =>
