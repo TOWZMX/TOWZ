@@ -1,0 +1,133 @@
+/* =====================================================================================
+   Cliente de la API de TOWZ (backend Django). Único módulo que habla con el servidor.
+   - La dirección sale de VITE_API_URL (se fija al compilar).
+   - Los tokens viven en el dispositivo; el de acceso dura 15 min y se renueva solo
+     con el de refresco (30 días, rota en cada uso).
+   - Todos los errores llegan como ApiError con `codigo` (el que manda el backend).
+   ===================================================================================== */
+
+const BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? "").replace(/\/+$/, "");
+const K_ACCESS = "towz_access";
+const K_REFRESH = "towz_refresh";
+export const EVENTO_SESION_EXPIRADA = "towz:sesion-expirada";
+
+export class ApiError extends Error {
+  status: number;
+  codigo: string;
+  detalle: unknown;
+  constructor(status: number, codigo: string, detalle?: unknown) {
+    super(codigo);
+    this.status = status;
+    this.codigo = codigo;
+    this.detalle = detalle;
+  }
+}
+
+const ls = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } },
+  del: (k: string) => { try { localStorage.removeItem(k); } catch { /* */ } },
+};
+
+export const tokens = {
+  get access() { return ls.get(K_ACCESS); },
+  get refresh() { return ls.get(K_REFRESH); },
+  guardar(access: string, refresh?: string) { ls.set(K_ACCESS, access); if (refresh) ls.set(K_REFRESH, refresh); },
+  borrar() { ls.del(K_ACCESS); ls.del(K_REFRESH); },
+  get hay() { return !!ls.get(K_REFRESH); },
+};
+
+let renovando: Promise<boolean> | null = null;
+function renovar(): Promise<boolean> {
+  // Una sola renovación a la vez, aunque varias peticiones fallen juntas
+  if (!renovando) {
+    renovando = (async () => {
+      const refresh = tokens.refresh;
+      if (!refresh) return false;
+      try {
+        const r = await fetch(`${BASE}/api/auth/refresh/`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh }),
+        });
+        if (!r.ok) return false;
+        const j = await r.json();
+        tokens.guardar(j.access, j.refresh);
+        return true;
+      } catch { return false; }
+    })().finally(() => { renovando = null; });
+  }
+  return renovando;
+}
+
+async function leer(r: Response) {
+  const texto = await r.text();
+  try { return texto ? JSON.parse(texto) : null; } catch { return null; }
+}
+
+type Opciones = { metodo?: string; cuerpo?: unknown; auth?: boolean; formData?: FormData };
+
+export async function peticion<T = any>(ruta: string, o: Opciones = {}): Promise<T> {
+  if (!BASE) throw new ApiError(0, "api_no_configurada");
+  const auth = o.auth !== false;
+  const hacer = () => {
+    const h: Record<string, string> = {};
+    if (!o.formData) h["Content-Type"] = "application/json";
+    if (auth && tokens.access) h.Authorization = `Bearer ${tokens.access}`;
+    return fetch(`${BASE}/api${ruta}`, {
+      method: o.metodo ?? (o.cuerpo || o.formData ? "POST" : "GET"), headers: h,
+      body: o.formData ?? (o.cuerpo !== undefined ? JSON.stringify(o.cuerpo) : undefined),
+    });
+  };
+  let r: Response;
+  try { r = await hacer(); } catch { throw new ApiError(0, "sin_conexion"); }
+  if (r.status === 401 && auth && tokens.refresh) {
+    if (await renovar()) {
+      try { r = await hacer(); } catch { throw new ApiError(0, "sin_conexion"); }
+    } else {
+      tokens.borrar();
+      window.dispatchEvent(new Event(EVENTO_SESION_EXPIRADA));
+    }
+  }
+  const j = await leer(r);
+  if (!r.ok) throw new ApiError(r.status, (j && (j.codigo || j.code)) || `http_${r.status}`, j);
+  return j as T;
+}
+
+/* ---------- tipos de lo que devuelve el backend (vista del cliente) ---------- */
+export type UsuarioApi = {
+  id: string; correo: string; nombre_pila: string; apellidos: string; telefono: string; rol: string;
+  rfc_facturacion: string; correo_verificado: boolean; organizacion: string | null;
+};
+export type OrdenApi = {
+  id: string; folio_global: string | null; estatus: string; tipo_unidad: string; total_final: string; metodo_pago: string;
+  estatus_pago: string; share_token: string; origen_lat: string; origen_lng: string;
+  cancelacion_cargo: string | null; calificacion_estrellas: number | null; busqueda_agotada: boolean;
+  operador_info: { nombre_pila: string; avatar_url: string } | null;
+  unidad_info: { placas: string; marca_modelo_anio: string; numero_economico: string; lat: number | null; lng: number | null } | null;
+};
+
+export const api = {
+  /* sesión */
+  async login(correo: string, password: string): Promise<UsuarioApi> {
+    const j = await peticion("/auth/login/", { cuerpo: { correo, password, app: "cliente" }, auth: false });
+    tokens.guardar(j.access, j.refresh);
+    return j.usuario;
+  },
+  registro: (d: { correo: string; password: string; nombre_pila: string; apellidos?: string; telefono?: string }) =>
+    peticion("/auth/registro/", { cuerpo: d, auth: false }),
+  reenviarConfirmacion: (correo: string) => peticion("/auth/reenviar-confirmacion/", { cuerpo: { correo }, auth: false }),
+  confirmarCorreo: (token: string) => peticion("/auth/confirmar-correo/", { cuerpo: { token }, auth: false }),
+  yo: () => peticion<UsuarioApi>("/auth/me/"),
+  async logout() {
+    const refresh = tokens.refresh;
+    try { if (refresh) await peticion("/auth/logout/", { cuerpo: { refresh } }); } catch { /* ya expirada */ }
+    tokens.borrar();
+  },
+  /* órdenes */
+  cotizar: (d: { tipo_unidad: string; distancia_km: number; metodo_pago: string }) =>
+    peticion<{ total_final: string }>("/ordenes/cotizar/", { cuerpo: d }),
+  crearOrden: (d: Record<string, unknown>) => peticion<OrdenApi>("/ordenes/", { cuerpo: d }),
+  orden: (id: string) => peticion<OrdenApi>(`/ordenes/${id}/`),
+  cancelar: (id: string, razon: string) => peticion<OrdenApi>(`/ordenes/${id}/cancelar/`, { cuerpo: { razon } }),
+  calificar: (id: string, estrellas: number, comentario = "") =>
+    peticion(`/ordenes/${id}/calificar/`, { cuerpo: { estrellas, comentario } }),
+};

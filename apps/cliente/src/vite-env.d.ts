@@ -1,10 +1,8 @@
 /// <reference types="vite/client" />
 
-/* Credenciales del SUPERUSUARIO de verificación (Fase 0), inyectadas en build
-   desde `.env`. Producción: lo crea TOWZ Central en el servidor. */
+/* Dirección del backend (https://...). Se fija al compilar; en Railway es la variable VITE_API_URL del servicio. */
 interface ImportMetaEnv {
-  readonly VITE_TOWZ_SUPER_CORREO?: string;
-  readonly VITE_TOWZ_SUPER_PASSWORD?: string;
+  readonly VITE_API_URL?: string;
 }
 
 interface ImportMeta {

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { db, correoEstaConfirmado, marcarCorreoConfirmado } from "../services/towzStorage";
-import type { Orden, Organizacion, Usuario, RolUsuario, TipoEntidad } from "../types/towzSchema";
+import { api, ApiError, tokens, EVENTO_SESION_EXPIRADA } from "../services/api";
+import type { OrdenApi } from "../services/api";
 import { MapPin, Navigation, Clock, Share2, Star, ChevronLeft, ChevronRight, Truck, CheckCircle2, Crosshair, Search, FileText, Radar, Loader2, Car, Tractor, TrainFront, BadgeCheck, CreditCard, Banknote, Pencil, History, AlertTriangle, X, ClipboardList, Camera, PenLine, UserRound, Mail, Lock, Eye, EyeOff, Building2, Landmark, ShieldCheck, Route as IconoRuta } from "lucide-react";
 import MapView from "../components/MapView";
 import type { LatLng } from "../components/MapView";
@@ -29,7 +29,24 @@ const RATES: Record<string, { nombre: string; flag: number; km: number; Icono: a
   C: { nombre: "3.5 a 10T", flag: 1500, km: 50, Icono: Tractor },
   D: { nombre: "10 a 70T", flag: 1500, km: 50, Icono: TrainFront },
 };
-const FEE = 0.30;
+/* Dinero: el backend manda el total con centavos; se muestra sin ceros de más */
+const peso = (n: number) => n.toLocaleString("es-MX", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+/* Método de pago que se manda al backend. PayPal no existe en el backend: cae a efectivo. */
+function metodoPagoApi(): "efectivo" | "conekta_tarjeta" {
+  const guardado = (localStorage.getItem("towz_metodo_pago") || "efectivo") as "tarjeta" | "paypal" | "efectivo";
+  return guardado === "tarjeta" && metodoPagoActivo("tarjeta") ? "conekta_tarjeta" : "efectivo";
+}
+const mensajeError = (e: unknown) => {
+  const c = e instanceof ApiError ? e.codigo : "";
+  return ({
+    sin_conexion: "Sin conexión con el servidor. Revisa tu internet.",
+    api_no_configurada: "La app no está conectada al servidor.",
+    credenciales_invalidas: "Correo o contraseña incorrectos.",
+    cuenta_inactiva: "Esta cuenta no puede entrar a la app.",
+    correo_no_verificado: "Confirma tu correo para entrar.",
+    metodo_de_pago_no_permitido: "Ese método de pago no está disponible para tu cuenta.",
+  } as Record<string, string>)[c] || "No pudimos completar la operación. Inténtalo de nuevo.";
+};
 const BTN = "w-full h-14 rounded-xl font-bold text-lg flex items-center justify-center gap-2 active:scale-[0.98] transition";
 
 /* Degradado unificado: del primer cuarto inferior a la mitad de la pantalla, muy suave */
@@ -38,16 +55,6 @@ const FADE_STYLE: React.CSSProperties = {
 };
 // Degradado idéntico para selección y precio: del fondo de la página a ~la mitad, gris de la interfaz
 const FadeSuave = () => <div className="absolute inset-x-0 bottom-0 z-[500] h-[50%] pointer-events-none" style={FADE_STYLE} />;
-
-/* ===== Tarifa dinámica: horas pico (6–9, 17–19) + días festivos oficiales MX ===== */
-const FESTIVOS_MX = ["01-01", "02-02", "03-16", "05-01", "09-16", "11-16", "12-25"];
-function tarifaDinamicaActiva(d = new Date()) {
-  const h = d.getHours();
-  const pico = (h >= 6 && h < 9) || (h >= 17 && h < 19);
-  const mmdd = `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const festivo = FESTIVOS_MX.includes(mmdd);
-  return { activa: pico || festivo, pico, festivo };
-}
 
 /* ===== Colores del mapa =====
    El esquema del mapa es FIJO: tiles OSM con filtro DUOCROMÁTICO OSCURO (v16,
@@ -186,124 +193,6 @@ type Cuenta = {
    En producción el código se envía por correo (servidor → servicio de email)
    y NUNCA se muestra en la app */
 const CORREO_OK = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
-/* Cuentas de correo registradas en este dispositivo (MOCK — en producción viven
-   en el servidor con la contraseña cifrada; aquí se guardan para poder probar
-   el flujo completo de iniciar sesión / crear cuenta / confirmar correo) */
-type CuentaCorreo = { password: string; datos: Cuenta };
-/* Almacén de cuentas con RESPALDO EN MEMORIA: si localStorage está bloqueado
-   (iframe sandbox de la vista previa, modo privado) o un valor previo quedó
-   corrupto, las cuentas sembradas y las registradas siguen funcionando
-   durante la sesión en lugar de decir "no encontramos tu cuenta" */
-let memCuentas: Record<string, CuentaCorreo> | null = null;
-function leerCuentasCorreo(): Record<string, CuentaCorreo> {
-  if (memCuentas === null) {
-    try { memCuentas = JSON.parse(localStorage.getItem("towz_cuentas_correo") || "{}"); }
-    catch { memCuentas = {}; }
-  }
-  return memCuentas as Record<string, CuentaCorreo>;
-}
-function persistirCuentasCorreo() {
-  try { localStorage.setItem("towz_cuentas_correo", JSON.stringify(memCuentas ?? {})); } catch { /* sin localStorage: vive en memoria */ }
-}
-function guardarCuentaCorreo(correo: string, c: CuentaCorreo) {
-  const m = leerCuentasCorreo();
-  m[correo.trim().toLowerCase()] = c;
-  persistirCuentasCorreo();
-}
-
-/* ===== SUPERUSUARIO — sembrado desde VARIABLES DE ENTORNO (Fase 0) =====
-   ÚNICA cuenta sembrada en esta app: el superusuario de verificación.
-   (v18.4: se retiraron las cuentas por tipo de usuario — las cuentas reales
-   de cada perfil las dará de alta TOWZ Central cuando exista el backend.)
-   Las credenciales NO viven en el código fuente: se inyectan en build desde
-   `.env` (VITE_TOWZ_SUPER_CORREO / VITE_TOWZ_SUPER_PASSWORD), archivo fuera
-   de git y de los entregables. Sin esas variables no se siembra nada.
-   Producción: el superusuario lo crea TOWZ Central en el servidor con la
-   contraseña cifrada — esta semilla local desaparece (swap point). */
-const ENV = import.meta.env as Record<string, string | undefined>;
-type SemillaOrg = { tipo: TipoEntidad; nombreComercial: string; razonSocial: string; rfc: string; jurisdiccion?: string };
-type CuentaSemilla = {
-  correoEnv: string; passwordEnv: string;   // variables de entorno de sus credenciales
-  correoDefecto: string;                    // correo base si el ENV no lo redefine
-  rol: RolUsuario;                          // rol real del ecosistema (schema v2.0)
-  nombrePila: string; apellidos: string; telefono: string;
-  puesto?: string; org?: SemillaOrg;
-  accesoPortalViewer?: boolean;
-};
-const CUENTAS_SEMILLA: CuentaSemilla[] = [
-  { correoEnv: "VITE_TOWZ_SUPER_CORREO", passwordEnv: "VITE_TOWZ_SUPER_PASSWORD", correoDefecto: "",
-    rol: "superusuario", nombrePila: "Carlos", apellidos: "Servín Ayala", telefono: "8118404755" },
-];
-/* Alta en la capa de datos (IndexedDB) con el rol real del ecosistema: si la
-   organización no existe la crea, y luego crea el usuario ligado a ella */
-async function sembrarUsuarioDatos(s: CuentaSemilla, correo: string) {
-  try {
-    let organizacion_id: string | undefined;
-    if (s.org) {
-      let org = await db.organizaciones.porNombre(s.org.nombreComercial);
-      if (!org) {
-        org = await db.organizaciones.crear({
-          id: crypto.randomUUID(),
-          tipo_entidad: s.org.tipo,
-          nombre_comercial: s.org.nombreComercial,
-          razon_social: s.org.razonSocial,
-          rfc: s.org.rfc,
-          municipio_jurisdiccion: s.org.jurisdiccion,
-          metodo_pago_autorizado: "credito_ppd_transferencia", // convenio corporativo/institucional
-          payout_dispersion_auto: false,
-          requiere_folio_oficio: s.org.tipo === "gobierno" || s.org.tipo === "autoridad",
-          activo: true,
-        } as Organizacion);
-      }
-      organizacion_id = org.id;
-    }
-    const existe = await db.usuarios.porCorreo(correo);
-    if (existe) return;
-    await db.usuarios.crear({
-      id: crypto.randomUUID(),
-      organizacion_id,
-      rol: s.rol,
-      nombre_pila: s.nombrePila,
-      apellidos: s.apellidos,
-      correo,
-      telefono: s.telefono,
-      rfc_facturacion: s.org?.rfc,
-      permiso_facturacion: !!s.org,
-      acceso_app_cliente: true,
-      acceso_portal_viewer: !!s.accesoPortalViewer,
-      es_operador_activo: false,
-      activo: true,
-    } as Usuario);
-  } catch { /* IndexedDB no disponible: el acceso local ya quedó sembrado */ }
-}
-function sembrarCuentasVerificacion() {
-  try {
-    const m = leerCuentasCorreo();
-    let cambio = false;
-    for (const s of CUENTAS_SEMILLA) {
-      const correo = (ENV[s.correoEnv] || s.correoDefecto).trim().toLowerCase();
-      const password = ENV[s.passwordEnv] || "";
-      if (!correo || !password) continue; // sin ENV: esa cuenta no se siembra
-      if (!m[correo]) {
-        m[correo] = {
-          password,
-          datos: {
-            correo, telefono: s.telefono, metodo: "correo",
-            nombre: `${s.nombrePila} ${s.apellidos}`, puesto: s.puesto,
-            empresa: s.org?.razonSocial,
-            tipoCuenta: s.org?.tipo === "empresa" ? "empresa" : s.org ? "gobierno" : undefined,
-            rfc: s.org?.rfc ?? null,
-          },
-        };
-        cambio = true;
-      }
-      marcarCorreoConfirmado(correo); // las cuentas semilla nacen confirmadas: entran directo
-      void sembrarUsuarioDatos(s, correo);
-    }
-    if (cambio) persistirCuentasCorreo();
-  } catch { /* almacenamiento no disponible */ }
-}
-
 /* ================= CALIBRACIÓN DEL CENTRO DE LA INTERFAZ =================
    3 valores definen el centro exacto de la zona libre del mapa:
    - top:        margen superior en px (buscador / cuadro de estatus)
@@ -402,8 +291,9 @@ export default function Home() {
   // (perfil o confirmación de cierre). Esta regla es exclusiva de la app Cliente;
   // Drive y Central sí piden acceso en cada arranque.
   const [, setSesion] = useState(false);
-  const [step, setStep] = useState<Step>(() => (localStorage.getItem("towz_sesion") ? "splash" : "login"));
+  const [step, setStep] = useState<Step>(() => (tokens.hay ? "splash" : "login"));
   const [perfilAbierto, setPerfilAbierto] = useState(false);
+  const [avisoLogin, setAvisoLogin] = useState("");
   // RFC: se restaura de la cuenta guardada en el dispositivo (si ya lo tiene) —
   // opcional, requerido para facturar; no editable una vez registrado
   const [rfc, setRfc] = useState<string | null>(() => {
@@ -457,33 +347,11 @@ export default function Home() {
   const [cancelando, setCancelando] = useState(false);
   const cancelacionCobroCompleto = step === "tracking" && fase !== "pickup";
   const confirmarCancelacion = async (razon: string, texto: string) => {
-    const reglaCobro = cancelacionCobroCompleto ? "cobro_completo_entrega_parcial" : "cargo_cancelacion_mas_recorrido";
-    // Actualizar orden en la base de datos local (swap-point: en producción
-    // Central recibe la cancelación por API y la replica a Drive)
+    // El servidor aplica la regla de cobro según la fase del viaje
     if (ordenActivaId) {
-      await db.ordenes.actualizar(ordenActivaId, {
-        estatus: "cancelada",
-        cancelacion_razon: `${razon}${texto ? " · " + texto : ""}`,
-        cancelacion_regla: reglaCobro,
-      });
-      await db.logs.crear({
-        id: crypto.randomUUID(),
-        ts: new Date().toISOString(),
-        usuario_id: cuenta.correo || "anonimo",
-        usuario_rol: "cliente",
-        app_origen: "cliente",
-        accion: "cancelacion_orden",
-        folio_relacionado: ordenActivaId,
-        detalle_json: { razon, texto, reglaCobro, paso: step },
-      });
+      try { await api.cancelar(ordenActivaId, `${razon}${texto ? " · " + texto : ""}`); }
+      catch { /* si ya estaba cancelada o terminada, se limpia la pantalla igual */ }
     }
-    try {
-      localStorage.setItem("towz_cliente_sync", JSON.stringify({
-        evento: "cancelacion", razon, texto,
-        fase: step === "busqueda" ? "busqueda" : fase, reglaCobro,
-        ts: new Date().toISOString(),
-      }));
-    } catch { /* almacenamiento lleno */ }
     setCancelando(false);
     localStorage.removeItem("towz_viaje_activo");
     setDestino(null); setRuta(null); setRutaChofer(null);
@@ -492,7 +360,7 @@ export default function Home() {
   };
   const cerrarViaje = useCallback(() => {
     localStorage.removeItem("towz_viaje_activo");
-    setStep("mapa"); setRating(0); setDestino(null); setRuta(null);
+    setStep("mapa"); setRating(0); setDestino(null); setRuta(null); setOrdenActivaId(null); setOrdenServidor(null);
   }, []);
   // Posición del camión: se deriva en Tracking desde la orden activa + unidad
   // reportada por TOWZ Drive vía adapter (BroadcastChannel + IndexedDB)
@@ -513,18 +381,28 @@ export default function Home() {
     return () => { vivo = false; };
   }, [ruta]);
 
-  const km = ruta?.km ?? 0;
-  const dinamica = tarifaDinamicaActiva();
-  const quote = useMemo(() => {
-    if (!km) return { total: 0 };
-    const r = RATES[tipo];
-    let sub = r.flag + km * r.km;
-    if (dinamica.activa) sub *= 1.25;
-    const min = r.flag * 2;
-    if (sub < min) sub = min;
-    return { total: Math.round(sub * (1 + FEE)) };
-  }, [tipo, km]);
+  // La ruta (km y minutos) se calcula en cuanto hay origen y destino. En la entrega del diseñador
+  // este paso no existía: el km quedaba en 0 y no había precio.
+  useEffect(() => {
+    if (!origen || !destino) { setRuta(null); return; }
+    let vivo = true;
+    fetchRuta(origen, destino).then(r => { if (vivo) setRuta(r); });
+    return () => { vivo = false; };
+  }, [origen?.lat, origen?.lng, destino?.lat, destino?.lng]);
 
+  const km = ruta?.km ?? 0;
+  // El precio lo calcula SIEMPRE el servidor (tarifa, recargos y reglas editables en Central)
+  const [quote, setQuote] = useState<{ total: number }>({ total: 0 });
+  const [errorCotizar, setErrorCotizar] = useState("");
+  useEffect(() => {
+    if (!km) { setQuote({ total: 0 }); return; }
+    let vivo = true;
+    setErrorCotizar("");
+    api.cotizar({ tipo_unidad: tipo, distancia_km: km, metodo_pago: metodoPagoApi() })
+      .then(r => { if (vivo) setQuote({ total: Number(r.total_final) }); })
+      .catch(e => { if (vivo) { setQuote({ total: 0 }); setErrorCotizar(mensajeError(e)); } });
+    return () => { vivo = false; };
+  }, [tipo, km, step]);
 
   /* ===== Fases del viaje =====
      La fase se DERIVA del estatus de la orden activa (reportada por TOWZ Drive
@@ -565,24 +443,41 @@ export default function Home() {
   // interfaz. NUNCA debe tumbar el arranque (un valor previo corrupto en
   // localStorage no puede impedir la siembra de cuentas ni el acceso)
   useEffect(() => { try { detectarDispositivo(); } catch { /* la escala queda por defecto */ } }, []);
-  // Sembrar las cuentas de verificación cuyas credenciales lleguen en el ENV
-  // (efecto INDEPENDIENTE: corre aunque falle cualquier otra cosa del arranque)
-  useEffect(() => { sembrarCuentasVerificacion(); }, []);
-
-  // Transición automática tracking → done cuando la orden se marca como completada
+  // Si el servidor ya no acepta la sesión (refresco vencido o revocado), volver al login
   useEffect(() => {
-    if (!ordenActivaId || step !== "tracking") return;
-    const check = async () => {
-      const o = await db.ordenes.obtener(ordenActivaId);
-      if (o?.estatus === "completada" || o?.estatus === "liquidada") {
-        setStep("done");
-      }
-    };
-    check();
-    const off = db.ordenes.suscribir(check);
-    return off;
-  }, [ordenActivaId, step]);
+    const salir = () => { localStorage.removeItem("towz_sesion"); setStep("login"); };
+    window.addEventListener(EVENTO_SESION_EXPIRADA, salir);
+    return () => window.removeEventListener(EVENTO_SESION_EXPIRADA, salir);
+  }, []);
+  // Enlace de confirmación de correo (?token= en /confirmar)
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const t = window.location.pathname.endsWith("/confirmar") ? q.get("token") : null;
+    if (!t) return;
+    api.confirmarCorreo(t).then(() => { setAvisoLogin("Correo confirmado. Ya puedes iniciar sesión."); setStep("loginEmail"); })
+      .catch(() => { setAvisoLogin("El enlace de confirmación no es válido o venció. Pide uno nuevo."); setStep("loginEmail"); })
+      .finally(() => window.history.replaceState({}, "", "/"));
+  }, []);
 
+  // Estado de la orden activa: se consulta al servidor cada 3 s mientras hay viaje
+  // (las notificaciones push llegan después; el sondeo es el respaldo)
+  const [ordenServidor, setOrdenServidor] = useState<OrdenApi | null>(null);
+  useEffect(() => {
+    if (!ordenActivaId || (step !== "busqueda" && step !== "tracking")) return;
+    let vivo = true;
+    const consultar = async () => {
+      try {
+        const o = await api.orden(ordenActivaId);
+        if (!vivo) return;
+        setOrdenServidor(o);
+        if (o.estatus === "completada" || o.estatus === "liquidada") setStep("done");
+        if (o.estatus === "cancelada" && step === "tracking") { localStorage.removeItem("towz_viaje_activo"); setOrdenActivaId(null); setStep("mapa"); }
+      } catch { /* sin señal: se reintenta en el siguiente ciclo */ }
+    };
+    consultar();
+    const t = setInterval(consultar, 3000);
+    return () => { vivo = false; clearInterval(t); };
+  }, [ordenActivaId, step]);
 
   // Marco anclado al área visible REAL: el teclado encoge la interfaz (no la desplaza)
   const areaVisible = useAreaVisible();
@@ -603,33 +498,23 @@ export default function Home() {
             {step === "splash" && <Splash />}
             {step === "login" && <Login onEmail={() => setStep("loginEmail")} />}
             {/* Acceso con correo + contraseña (empresas y dependencias gubernamentales) */}
-            {step === "loginEmail" && <LoginCorreo
-              onVolver={() => setStep("login")}
+            {step === "loginEmail" && <LoginCorreo aviso={avisoLogin}
+              onVolver={() => { setAvisoLogin(""); setStep("login"); }}
               onCrearCuenta={() => setStep("registroEmail")}
+              onNoVerificado={(c) => { setCorreoPendiente(c); setStep("confirmarEmail"); }}
               onEntrar={(datos) => {
                 setCuenta(datos); localStorage.setItem("towz_cuenta_datos", JSON.stringify(datos));
                 localStorage.setItem("towz_cuenta", "1");
                 if (datos.rfc) setRfc(datos.rfc);
-                // Correo ya confirmado antes → directo; si no, primero se confirma
-                if (correoEstaConfirmado(datos.correo)) {
-                  localStorage.setItem("towz_sesion", "1"); localStorage.setItem("towz_login_metodo", "correo"); setSesion(true); setStep("permiso");
-                } else { setCorreoPendiente(datos.correo); setStep("confirmarEmail"); }
+                setAvisoLogin("");
+                localStorage.setItem("towz_sesion", "1"); localStorage.setItem("towz_login_metodo", "correo"); setSesion(true); setStep("permiso");
               }} />}
             {step === "registroEmail" && <RegistroCorreo
               onVolver={() => setStep("loginEmail")}
-              onRegistrado={(datos, password) => {
-                guardarCuentaCorreo(datos.correo, { password, datos }); // Fase 0: cuentas locales del dispositivo (swap point: auth de servidor con contraseña cifrada)
-                setCuenta(datos); localStorage.setItem("towz_cuenta_datos", JSON.stringify(datos));
-                localStorage.setItem("towz_cuenta", "1");
-                if (datos.rfc) setRfc(datos.rfc);
-                setCorreoPendiente(datos.correo); setStep("confirmarEmail"); // confirmar el correo ANTES de entrar
-              }} />}
+              onRegistrado={(correo) => { setCorreoPendiente(correo); setStep("confirmarEmail"); }} />}
             {step === "confirmarEmail" && <ConfirmarCorreo correo={correoPendiente || cuenta.correo}
               onVolver={() => setStep("loginEmail")}
-              onConfirmado={() => {
-                marcarCorreoConfirmado(correoPendiente || cuenta.correo);
-                localStorage.setItem("towz_sesion", "1"); localStorage.setItem("towz_login_metodo", "correo"); setSesion(true); setStep("permiso");
-              }} />}
+              onConfirmado={() => { setAvisoLogin("Cuando confirmes tu correo desde el enlace, inicia sesión."); setStep("loginEmail"); }} />}
             {step === "permiso" && <PermisoUbicacion onAllow={(p) => {
               setOrigen(p);
               // Primera vez sin cuenta asociada → registro obligatorio antes de seleccionar el viaje
@@ -647,75 +532,27 @@ export default function Home() {
                 que hace fade-in encima durante 600 ms */}
             {(step === "quote" || saliente === "quote") && (
               <div className={`absolute inset-0 flex flex-col ${saliente === "quote" ? "z-[590] towz-xfade-out pointer-events-none" : ""} ${step === "quote" && saliente ? "z-[610] towz-xfade-in" : step === "quote" ? "z-[600]" : ""}`}>
-                <Quote km={km} min={ruta?.min ?? 0} quote={quote} dinamica={dinamica} origen={origen} destino={destino} ruta={ruta} vista={vistaMapaRef.current} casetas={casetas}
-                  onBack={() => setStep("mapa")} onConfirm={async () => {
-                    if (!origen || !destino || !ruta) return;
-                    const hoy = new Date();
-                    const aa = String(hoy.getFullYear()).slice(2);
-                    const mm = String(hoy.getMonth() + 1).padStart(2, "0");
-                    const dd = String(hoy.getDate()).padStart(2, "0");
-                    const rnd = String(Math.floor(Math.random() * 100000)).padStart(5, "0");
-                    const folio = `TWZ-${aa}${mm}${dd}-${rnd}`;
-                    const ordenId = crypto.randomUUID();
-                    const rate = RATES[tipo];
-                    const subBase = Math.max(rate.flag * 2, (rate.flag + km * rate.km) * (dinamica.activa ? 1.25 : 1));
-                    // Método de pago de la orden: solo uno que TOWZ Central tenga
-                    // conectado (tarjeta→Conekta, PayPal→su API); si el guardado ya
-                    // no está disponible, la orden se crea en efectivo.
-                    // (La UI dice "tarjeta"; el schema v2.0 lo nombra "conekta_tarjeta")
-                    const metodoGuardado = (localStorage.getItem("towz_metodo_pago") || "efectivo") as "tarjeta" | "paypal" | "efectivo";
-                    const metodoPago: Orden["metodo_pago"] = !metodoPagoActivo(metodoGuardado) ? "efectivo"
-                      : metodoGuardado === "tarjeta" ? "conekta_tarjeta" : metodoGuardado;
-                    const orden: Orden = {
-                      id: ordenId,
-                      folio_global: folio,
-                      canal_origen: "app_cliente",
-                      categoria_servicio: "traslado",
-                      tipo_unidad_clave: tipo,
-                      cliente_id: cuenta.correo || "anonimo",
-                      origen_direccion: origen.texto,
-                      origen_lat: origen.lat,
-                      origen_lng: origen.lng,
-                      destino_direccion: destino.texto,
-                      destino_lat: destino.lat,
-                      destino_lng: destino.lng,
-                      destino_tipo: "particular",
-                      distancia_estimada_km: ruta.km,
-                      ruta_recorrida_coords: [],
-                      ruta_restante_coords: ruta.coords.map(c => [c.lat, c.lng] as [number, number]),
-                      estatus: "buscando",
-                      subtotal_base: Math.round(subBase),
-                      porcentaje_extra_aplicado: dinamica.activa ? 25 : 0,
-                      sobrecargo_efectivo_monto: 0,
-                      total_final: quote.total,
-                      metodo_pago: metodoPago,
-                      payout_socio_monto: 0,
-                      payout_towz_monto: 0,
-                      payout_api_monto: 0,
-                      payout_operador_monto: 0,
-                      payout_estatus: "pendiente",
-                      ts_solicitud: new Date().toISOString(),
-                    };
-                    await db.ordenes.crear(orden);
-                    await db.logs.crear({
-                      id: crypto.randomUUID(),
-                      ts: new Date().toISOString(),
-                      usuario_id: cuenta.correo || "anonimo",
-                      usuario_rol: "cliente",
-                      app_origen: "cliente",
-                      accion: "crear_orden",
-                      folio_relacionado: folio,
-                      detalle_json: { ordenId, origen: origen.texto, destino: destino.texto, total: quote.total },
-                    });
-                    setOrdenActivaId(ordenId);
-                    try { localStorage.setItem("towz_viaje_activo", JSON.stringify({ ordenId, step: "busqueda", ts: Date.now() })); } catch { /* */ }
-                    irConCrossfade("busqueda");
+                <Quote km={km} min={ruta?.min ?? 0} quote={quote} origen={origen} destino={destino} ruta={ruta} vista={vistaMapaRef.current} casetas={casetas}
+                  onBack={() => setStep("mapa")} errorCotizar={errorCotizar} onConfirm={async () => {
+                    if (!origen || !destino || !ruta || quote.total <= 0) return;
+                    try {
+                      // El servidor calcula el precio, valida el método de pago y crea la orden
+                      const orden = await api.crearOrden({
+                        tipo_unidad: tipo, distancia_km: ruta.km, metodo_pago: metodoPagoApi(), categoria_servicio: "traslado",
+                        origen_direccion: origen.texto.slice(0, 300), origen_lat: origen.lat.toFixed(6), origen_lng: origen.lng.toFixed(6),
+                        destino_direccion: destino.texto.slice(0, 300), destino_lat: destino.lat.toFixed(6), destino_lng: destino.lng.toFixed(6),
+                        destino_tipo: "particular",
+                      });
+                      setOrdenActivaId(orden.id); setOrdenServidor(orden);
+                      try { localStorage.setItem("towz_viaje_activo", JSON.stringify({ ordenId: orden.id, step: "busqueda", ts: Date.now() })); } catch { /* */ }
+                      irConCrossfade("busqueda");
+                    } catch (e) { setErrorCotizar(mensajeError(e)); }
                   }} />
               </div>
             )}
             {(step === "busqueda" || saliente === "busqueda") && (
               <div className={`absolute inset-0 flex flex-col ${saliente === "busqueda" ? "z-[590] towz-xfade-out pointer-events-none" : ""} ${step === "busqueda" && saliente ? "z-[610] towz-xfade-in" : step === "busqueda" ? "z-[600]" : ""}`}>
-                <Busqueda origen={origen} vista={vistaMapaRef.current} ordenActivaId={ordenActivaId}
+                <Busqueda origen={origen} vista={vistaMapaRef.current} orden={ordenServidor}
                   onCancelar={() => setCancelando(true)} onFound={(rt: Ruta) => {
                   // Crossfade búsqueda → tracking: el seguimiento entra con fade-in
                   // YA ENFOCADO en la unidad (el encuadre se hizo en segundo plano
@@ -729,8 +566,8 @@ export default function Home() {
                 <Tracking km={km} min={ruta?.min ?? 0} quote={quote} tipo={tipo}
                   origen={origen} destino={destino} fase={fase} casetas={casetas}
                   onCancelar={() => setCancelando(true)}
-                  onAbrirChat={() => chat.setAbierto(true)} chatNoLeidos={chat.noLeidos}
-                  rutaActiva={rutaChofer} rutaViaje={ruta} ordenActivaId={ordenActivaId} />
+                  onAbrirChat={null} chatNoLeidos={0}
+                  rutaActiva={rutaChofer} rutaViaje={ruta} orden={ordenServidor} />
               </div>
             )}
             {/* v11: ventana flotante del CHAT con el conductor (anclada abajo,
@@ -739,7 +576,7 @@ export default function Home() {
               <ChatFlotante titulo="Chat con el conductor" mensajes={chat.mensajes} activo={step === "tracking"}
                 onEnviar={chat.enviarTexto} onEnviarFoto={chat.enviarFoto} onCerrar={() => chat.setAbierto(false)} />
             )}
-            {step === "done" && <Done quote={quote} rating={rating} setRating={setRating} onRestart={cerrarViaje}
+            {step === "done" && <Done quote={{ total: Number(ordenServidor?.total_final ?? quote.total) }} folio={ordenServidor?.folio_global} onCalificar={(n: number) => ordenActivaId ? api.calificar(ordenActivaId, n) : Promise.resolve()} rating={rating} setRating={setRating} onRestart={cerrarViaje}
               mostrarFactura={!!rfc && (localStorage.getItem("towz_metodo_pago") || "tarjeta") !== "tarjeta"} />}
             {/* Perfil de usuario: mismo lugar en TODAS las ventanas (nunca en las pantallas de acceso) */}
             {step !== "login" && step !== "permiso" && step !== "splash" && step !== "loginEmail" && step !== "registroEmail" && step !== "confirmarEmail" && (
@@ -765,7 +602,7 @@ export default function Home() {
               foto={fotoPerfil} onCambiarFoto={f => { setFotoPerfil(f); setFotoError(false); }}
               fotoError={fotoError} onFotoError={() => setFotoError(true)}
               viajeActivo={step === "busqueda" || step === "tracking"}
-              onCerrarSesionTotal={() => { localStorage.removeItem("towz_sesion"); localStorage.removeItem("towz_login_metodo"); setSesion(false); setPerfilAbierto(false); setStep("login"); }}
+              onCerrarSesionTotal={() => { void api.logout(); localStorage.removeItem("towz_sesion"); localStorage.removeItem("towz_login_metodo"); setSesion(false); setPerfilAbierto(false); setStep("login"); }}
               onClose={() => setPerfilAbierto(false)} />}
             
             {/* Confirmación flotante de CANCELACIÓN (v8): razón obligatoria +
@@ -1305,7 +1142,7 @@ function CalibracionUI({ calib, onChange }: { calib: Calib; onChange: (c: Calib)
 }
 
 /* ================= PRECIO CERRADO (mapa arriba + ruta animada) ================= */
-function Quote({ km, min, quote, origen, destino, ruta, vista = null, onBack, onConfirm, casetas = 0 }: any) {
+function Quote({ km, min, quote, origen, destino, ruta, vista = null, onBack, onConfirm, casetas = 0, errorCotizar = "" }: any) {
   const tiempoTotal = min + 15; // viaje + maniobra estimada
   const calib = cargarCalib(); // mismo centro calibrado que la pantalla de selección
   return (
@@ -1330,7 +1167,7 @@ function Quote({ km, min, quote, origen, destino, ruta, vista = null, onBack, on
         <div className="w-10 h-1 bg-neutral-600 rounded-full mx-auto mb-4 shrink-0" />
         <div className="text-center mb-4 shrink-0 towz-fadein" style={{ animationDelay: "140ms" }}>
           <div className="text-neutral-400 text-xs uppercase tracking-widest mb-1">Precio Final</div>
-          <div className="text-white text-5xl font-bold tracking-tight">${quote.total.toLocaleString()}</div>
+          <div className="text-white text-5xl font-bold tracking-tight">{quote.total > 0 ? `$${peso(quote.total)}` : "—"}</div>
           <div className="text-neutral-500 text-sm mt-1">MXN + IVA</div>
         </div>
 
@@ -1357,7 +1194,8 @@ function Quote({ km, min, quote, origen, destino, ruta, vista = null, onBack, on
           <p className="text-[11px] text-neutral-500 leading-tight">El cobro se realiza hasta que la grúa inicia el viaje con tu vehículo documentado con fotos y tu firma.</p>
         </div>
 
-        <button onClick={onConfirm} className={`${BTN} mt-auto shrink-0 bg-orange-500 text-neutral-950 shadow-lg shadow-orange-500/25 towz-fadein`} style={{ animationDelay: "500ms" }}>
+        {errorCotizar && <p className="text-amber-400 text-xs text-center mb-3">{errorCotizar}</p>}
+        <button onClick={onConfirm} disabled={quote.total <= 0} className={`${BTN} mt-auto shrink-0 bg-orange-500 text-neutral-950 shadow-lg shadow-orange-500/25 towz-fadein disabled:opacity-40`} style={{ animationDelay: "500ms" }}>
           <Truck className="w-5 h-5" /> Iniciar mi TOWZ
         </button>
       </div>
@@ -1366,7 +1204,7 @@ function Quote({ km, min, quote, origen, destino, ruta, vista = null, onBack, on
 }
 
 /* ================= BÚSQUEDA SOBRE MAPA (anillos 2→12 km, mapa NO interactivo) ================= */
-function Busqueda({ origen, vista = null, onFound, onCancelar, ordenActivaId }: { origen: Punto; vista?: { center: [number, number]; zoom: number } | null; onFound: (ruta: Ruta) => void; onCancelar?: () => void; ordenActivaId: string | null }) {
+function Busqueda({ origen, vista = null, onFound, onCancelar, orden }: { origen: Punto; vista?: { center: [number, number]; zoom: number } | null; onFound: (ruta: Ruta) => void; onCancelar?: () => void; orden: OrdenApi | null }) {
   const [radio, setRadio] = useState(2);
   const [found, setFound] = useState(false);
   const [cardSaliendo, setCardSaliendo] = useState(false);
@@ -1381,29 +1219,21 @@ function Busqueda({ origen, vista = null, onFound, onCancelar, ordenActivaId }: 
     return () => clearTimeout(t);
   }, [radio, found, origen]);
 
-  // Suscripción a asignación real vía adapter (BroadcastChannel + IndexedDB)
+  // Asignación real: el padre consulta la orden al servidor; aquí se reacciona cuando una unidad la acepta
+  const lanzado = useRef(false);
   useEffect(() => {
-    if (found || !ordenActivaId) return;
-    const check = async () => {
-      const orden = await db.ordenes.obtener(ordenActivaId);
-      if (!orden) return;
-      const asignada = ["asignada", "en_origen", "maniobra", "en_traslado", "descenso", "completada"].includes(orden.estatus);
-      if (asignada && orden.unidad_id && !found) {
-        // Unidad asignada: calcular ruta real unidad→origen
-        const unidad = await db.unidades.obtener(orden.unidad_id);
-        if (unidad?.lat != null && unidad?.lng != null && origen) {
-          const rt = await fetchRuta({ lat: unidad.lat, lng: unidad.lng }, origen);
-          setRuta(rt);
-          setMapaFundido(true);
-          setCardSaliendo(true);
-          setTimeout(() => { setFound(true); onFound(rt); }, 600);
-        }
-      }
-    };
-    check();
-    const off = db.ordenes.suscribir(check);
-    return off;
-  }, [found, ordenActivaId, origen, onFound]);
+    if (found || lanzado.current || !orden || !origen) return;
+    const asignada = ["asignada", "en_origen", "maniobra", "en_traslado", "descenso", "completada"].includes(orden.estatus);
+    const u = orden.unidad_info;
+    if (!asignada || !u || u.lat == null || u.lng == null) return;
+    lanzado.current = true;
+    fetchRuta({ lat: u.lat, lng: u.lng }, origen).then(rt => {
+      setRuta(rt);
+      setMapaFundido(true);
+      setCardSaliendo(true);
+      setTimeout(() => { setFound(true); onFound(rt); }, 600);
+    });
+  }, [found, orden, origen, onFound]);
 
   return (
     <div className="flex-1 relative flex flex-col">
@@ -1459,7 +1289,7 @@ function Busqueda({ origen, vista = null, onFound, onCancelar, ordenActivaId }: 
     </div>
   );
 }
-function Tracking({ km, min, quote, tipo, origen, destino, fase: faseProp, rutaActiva, rutaViaje = null, casetas = 0, onCancelar = null, onAbrirChat = null, chatNoLeidos = 0, ordenActivaId }: any) {
+function Tracking({ km, min, quote, tipo, origen, destino, fase: faseProp, rutaActiva, rutaViaje = null, casetas = 0, onCancelar = null, onAbrirChat = null, chatNoLeidos = 0, orden: ordenProp = null }: any) {
   const [verDesglose, setVerDesglose] = useState<"no" | "visible" | "saliendo">("no");
   const desgloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const alternarDesglose = () => {
@@ -1495,31 +1325,10 @@ function Tracking({ km, min, quote, tipo, origen, destino, fase: faseProp, rutaA
   };
   useEffect(() => () => { if (caminoTimer.current) clearTimeout(caminoTimer.current); }, []);
 
-  // Datos reales de la orden y la unidad asignada
-  const [orden, setOrden] = useState<Orden | null>(null);
-  const [unidad, setUnidad] = useState<{ lat?: number; lng?: number; numero_economico?: string; marca_modelo_anio?: string; placas?: string } | null>(null);
-  const [operador, setOperador] = useState<{ nombre_pila?: string; apellidos?: string; telefono?: string; avatar_url?: string } | null>(null);
-
-  // Suscribirse a la orden activa y a la unidad asignada
-  useEffect(() => {
-    if (!ordenActivaId) return;
-    const load = async () => {
-      const o = await db.ordenes.obtener(ordenActivaId);
-      setOrden(o ?? null);
-      if (o?.unidad_id) {
-        const u = await db.unidades.obtener(o.unidad_id);
-        setUnidad(u ?? null);
-      }
-      if (o?.operador_id) {
-        const op = await db.usuarios.obtener(o.operador_id);
-        setOperador(op ?? null);
-      }
-    };
-    load();
-    const offOrden = db.ordenes.suscribir(load);
-    const offUnidad = db.unidades.suscribir(load);
-    return () => { offOrden(); offUnidad(); };
-  }, [ordenActivaId]);
+  // Datos reales: la orden llega del padre (consulta al servidor cada 3 s)
+  const orden: OrdenApi | null = ordenProp;
+  const unidad = orden?.unidad_info ?? null;
+  const operador = orden?.operador_info ?? null;
 
   // Derivar fase del estatus real de la orden
   const fase: FaseViaje = useMemo(() => {
@@ -1582,7 +1391,7 @@ function Tracking({ km, min, quote, tipo, origen, destino, fase: faseProp, rutaA
   const subtitulo = fase === "captura" ? `${PASOS[pasoCaptura]}…`
     : fase === "finalizando" ? "Descarga del vehículo y cierre del servicio"
     : fase === "pickup" && kmChoferRestante ? `Grúa a ${kmChoferRestante} km de tu ubicación`
-    : operador ? `${operador.nombre_pila || ""} ${operador.apellidos || ""}`.trim() || `${RATES[tipo].nombre}`
+    : operador ? `${operador.nombre_pila || ""}`.trim() || `${RATES[tipo].nombre}`
     : `${RATES[tipo].nombre}`;
 
   // Barra de progreso honesta: no se mueve por contador local
@@ -1660,7 +1469,7 @@ function Tracking({ km, min, quote, tipo, origen, destino, fase: faseProp, rutaA
                 <div className="text-neutral-400 text-xs font-semibold">Datos del conductor</div>
                 {operador ? (
                   <div className="text-white text-xs mt-0.5">
-                    {operador.nombre_pila} {operador.apellidos} · {unidad?.numero_economico || ""} · {unidad?.placas || ""}
+                    {operador.nombre_pila} · {unidad?.numero_economico || ""} · {unidad?.placas || ""}
                   </div>
                 ) : (
                   <div className="text-neutral-600 text-[10px] mt-0.5">Esperando asignación de TOWZ Drive</div>
@@ -1708,7 +1517,7 @@ function Tracking({ km, min, quote, tipo, origen, destino, fase: faseProp, rutaA
             <div className="text-neutral-400 text-xs font-semibold">Datos del conductor</div>
             {operador ? (
               <div className="text-white text-xs mt-0.5 truncate">
-                {operador.nombre_pila} {operador.apellidos} · {unidad?.numero_economico || ""} · {unidad?.placas || ""}
+                {operador.nombre_pila} · {unidad?.numero_economico || ""} · {unidad?.placas || ""}
               </div>
             ) : (
               <div className="text-neutral-600 text-[10px] mt-0.5">Esperando asignación de TOWZ Drive</div>
@@ -1735,7 +1544,7 @@ function Tracking({ km, min, quote, tipo, origen, destino, fase: faseProp, rutaA
     </div>
   );
 }
-function Done({ quote, rating, setRating, onRestart, mostrarFactura = true }: any) {
+function Done({ quote, folio, rating, setRating, onRestart, onCalificar, mostrarFactura = true }: any) {
   const [facturaSolicitada, setFacturaSolicitada] = useState(false);
   const [resenaEnviada, setResenaEnviada] = useState(false);
   return (
@@ -1746,8 +1555,8 @@ function Done({ quote, rating, setRating, onRestart, mostrarFactura = true }: an
           <CheckCircle2 className="w-10 h-10 text-green-500" />
         </div>
         <h2 className="text-white font-bold text-2xl mb-2">Servicio Completado</h2>
-        <p className="text-neutral-400 text-sm mb-2">Folio <span className="text-orange-500 font-mono font-semibold">TWZ-2026-00417</span></p>
-        <p className="text-white font-bold text-lg">Total cobrado: ${quote.total.toLocaleString()} MXN</p>
+        <p className="text-neutral-400 text-sm mb-2">Folio <span className="text-orange-500 font-mono font-semibold">{folio || "—"}</span></p>
+        <p className="text-white font-bold text-lg">Total cobrado: ${peso(quote.total)} MXN</p>
         <p className="text-neutral-500 text-xs mb-8 leading-snug max-w-[260px]">Recibo y documentación del servicio (PDF con orden de servicio y fotografías) enviados a tu correo electrónico</p>
 
         <div className="flex gap-3 mb-3">
@@ -1757,7 +1566,7 @@ function Done({ quote, rating, setRating, onRestart, mostrarFactura = true }: an
             </button>
           ))}
         </div>
-        <button onClick={() => setResenaEnviada(true)} disabled={rating === 0 || resenaEnviada}
+        <button onClick={async () => { try { await onCalificar(rating); } catch { /* ya calificada */ } setResenaEnviada(true); }} disabled={rating === 0 || resenaEnviada}
           className={`h-11 px-6 rounded-xl text-sm font-semibold border transition disabled:opacity-40 ${
             resenaEnviada ? "bg-green-500/10 border-green-500/40 text-green-400" : "bg-neutral-800 border-orange-900/50 text-white"}`}>
           {resenaEnviada ? "¡Reseña Enviada, Gracias!" : "Enviar Reseña"}
@@ -1935,7 +1744,7 @@ function PerfilUsuario({ rfc, onGuardarRfc, cuenta, onActualizarCuenta, foto, on
   // Confirmación de correo (cuentas con correo + contraseña): si el correo aún no
   // está confirmado se ofrece AQUÍ y en cualquier parte de la app donde aparezca
   const [confirmandoCorreo, setConfirmandoCorreo] = useState(false);
-  const [correoConf, setCorreoConf] = useState(() => correoEstaConfirmado(cuenta.correo));
+  const [correoConf, setCorreoConf] = useState(true) // el servidor solo deja entrar con el correo ya confirmado;
   // Historial de Viajes: ventana flotante que REEMPLAZA al perfil (su propio
   // botón Listo regresa al perfil; el Listo del perfil regresa a la app)
   const [viendoHistorial, setViendoHistorial] = useState(false);
@@ -1992,7 +1801,7 @@ function PerfilUsuario({ rfc, onGuardarRfc, cuenta, onActualizarCuenta, foto, on
   const guardar = () => {
     if (!rfc && rfcValido) onGuardarRfc(rfcInput.trim().toUpperCase());
     // Si el correo CAMBIÓ en una cuenta de correo, el nuevo correo requiere confirmación
-    if (cuenta.metodo === "correo" && correo.trim().toLowerCase() !== cuenta.correo.trim().toLowerCase()) setCorreoConf(correoEstaConfirmado(correo));
+    if (cuenta.metodo === "correo" && correo.trim().toLowerCase() !== cuenta.correo.trim().toLowerCase()) setCorreoConf(true);
     onActualizarCuenta({ ...cuenta, correo, telefono,
       nombre: nombreEdit.trim() || cuenta.nombre, puesto: puestoEdit.trim() });
     setEditando(false);
@@ -2331,7 +2140,7 @@ function PerfilUsuario({ rfc, onGuardarRfc, cuenta, onActualizarCuenta, foto, on
           <div className="absolute inset-0 z-[970] bg-neutral-950/70 backdrop-blur-sm flex items-center justify-center p-6" onClick={() => setConfirmandoCorreo(false)}>
             <div className="w-full max-w-xs" onClick={e => e.stopPropagation()}>
               <ConfirmarCorreo correo={cuenta.correo} incrustado
-                onConfirmado={() => { marcarCorreoConfirmado(cuenta.correo); setCorreoConf(true); setConfirmandoCorreo(false); }} />
+                onConfirmado={() => { setCorreoConf(true); setConfirmandoCorreo(false); }} />
             </div>
           </div>
         )}
@@ -2369,9 +2178,10 @@ function Splash() {
    (contraseña cifrada, código de 6 dígitos enviado por correo). */
 
 /* Pantalla: correo + contraseña → Continuar · debajo: Crear Cuenta Nueva */
-function LoginCorreo({ onEntrar, onCrearCuenta, onVolver }: {
-  onEntrar: (datos: Cuenta) => void; onCrearCuenta: () => void; onVolver: () => void;
+function LoginCorreo({ onEntrar, onCrearCuenta, onVolver, onNoVerificado, aviso = "" }: {
+  onEntrar: (datos: Cuenta) => void; onCrearCuenta: () => void; onVolver: () => void; onNoVerificado: (correo: string) => void; aviso?: string;
 }) {
+  const [cargando, setCargando] = useState(false);
   const [correo, setCorreo] = useState("");
   const [password, setPassword] = useState("");
   const [verPass, setVerPass] = useState(false); // ojo: una vez presionado la contraseña QUEDA visible hasta volverlo a tocar
@@ -2381,17 +2191,18 @@ function LoginCorreo({ onEntrar, onCrearCuenta, onVolver }: {
   const passOk = password.length >= 8;
   const listo = correoOk && passOk;
   const inputCls = "w-full h-14 rounded-xl bg-white/[.07] border border-white/10 pl-11 pr-11 text-white text-sm placeholder:text-white/25 outline-none focus:border-[#FF6B00]/60 transition-colors";
-  // Re-siembra defensiva al abrir el login (idempotente): cubre cualquier carrera
-  // del arranque — las cuentas del ENV SIEMPRE están disponibles aquí
-  useEffect(() => { sembrarCuentasVerificacion(); }, []);
-  const entrar = () => {
-    // Fase 0: se valida contra las cuentas creadas en este dispositivo
-    // (swap point: autenticación de servidor — la contraseña NUNCA viaja ni se guarda en claro)
-    sembrarCuentasVerificacion(); // última red de seguridad antes de validar
-    const c = leerCuentasCorreo()[correo.trim().toLowerCase()];
-    if (!c) { setError("No encontramos una cuenta con este correo — crea una cuenta nueva."); return; }
-    if (c.password !== password) { setError("Contraseña incorrecta. Revísala e inténtalo de nuevo."); return; }
-    onEntrar(c.datos);
+  const entrar = async () => {
+    setCargando(true); setError("");
+    try {
+      const u = await api.login(correo.trim().toLowerCase(), password);
+      onEntrar({
+        correo: u.correo, telefono: u.telefono, metodo: "correo",
+        nombre: `${u.nombre_pila} ${u.apellidos}`.trim(), rfc: u.rfc_facturacion || null,
+      });
+    } catch (e) {
+      if (e instanceof ApiError && e.codigo === "correo_no_verificado") onNoVerificado(correo.trim().toLowerCase());
+      else setError(mensajeError(e));
+    } finally { setCargando(false); }
   };
   return (
     <div className={`absolute inset-0 z-[600] flex flex-col px-5 ${teclado ? "pb-10" : "pb-5"} transition-all duration-200`} style={PORTADA_BG}>
@@ -2432,12 +2243,13 @@ function LoginCorreo({ onEntrar, onCrearCuenta, onVolver }: {
             {verPass ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
           </button>
         </div>
+        {aviso && !error && <p className="text-green-400 text-xs leading-snug ml-1">{aviso}</p>}
         {error && <p className="text-amber-400 text-xs leading-snug ml-1">{error}</p>}
       </div>
       <div className="space-y-3 shrink-0 towz-fadein" style={{ animationDelay: "200ms" }}>
-        <button disabled={!listo} onClick={() => listo && entrar()}
+        <button disabled={!listo || cargando} onClick={() => listo && !cargando && entrar()}
           className={`${BTN} bg-[#FF6B00] text-neutral-950 font-semibold shadow-lg shadow-orange-500/25` + (!listo ? " opacity-40" : "")}>
-          Continuar <ChevronRight className="w-4 h-4" />
+          {cargando ? "Entrando…" : <>Continuar <ChevronRight className="w-4 h-4" /></>}
         </button>
         <button onClick={onCrearCuenta}
           className={`${BTN} bg-neutral-800 text-white border border-orange-900/50 text-base font-semibold`}>
@@ -2458,8 +2270,10 @@ function LoginCorreo({ onEntrar, onCrearCuenta, onVolver }: {
    · Contraseña + confirmación (mínimo 8 caracteres)
    · Teléfono de contacto (10 dígitos) */
 function RegistroCorreo({ onRegistrado, onVolver }: {
-  onRegistrado: (datos: Cuenta, password: string) => void; onVolver: () => void;
+  onRegistrado: (correo: string) => void; onVolver: () => void;
 }) {
+  const [cargando, setCargando] = useState(false);
+  const [errorReg, setErrorReg] = useState("");
   const [tipoCuenta, setTipoCuenta] = useState<"empresa" | "gobierno">("empresa");
   const [empresa, setEmpresa] = useState("");
   const [rfcInput, setRfcInput] = useState("");
@@ -2482,12 +2296,21 @@ function RegistroCorreo({ onRegistrado, onVolver }: {
   const contactoOk = palabrasContacto >= 3;
   const listo = empresa.trim().length >= 3 && rfcOk && contactoOk && correoOk && telOk && passOk;
   const inputCls = "w-full h-12 rounded-xl bg-white/[.07] border border-white/10 px-4 text-white text-sm placeholder:text-white/25 outline-none focus:border-[#FF6B00]/60 transition-colors";
-  const crear = () => {
-    const datos: Cuenta = {
-      correo: correo.trim(), telefono, metodo: "correo",
-      nombre: contacto.trim().replace(/\s+/g, " "), puesto: puesto.trim(), empresa: empresa.trim(), tipoCuenta, rfc: rfcVal,
-    };
-    onRegistrado(datos, password);
+  const crear = async () => {
+    // El servidor crea la cuenta y manda el enlace de confirmación por correo.
+    // Razón social y RFC de la organización los da de alta Central (el registro solo crea a la persona).
+    const palabras = contacto.trim().replace(/\s+/g, " ").split(" ");
+    setCargando(true); setErrorReg("");
+    try {
+      await api.registro({
+        correo: correo.trim().toLowerCase(), password, telefono,
+        nombre_pila: palabras[0], apellidos: palabras.slice(1).join(" "),
+      });
+      onRegistrado(correo.trim().toLowerCase());
+    } catch (e) {
+      const d = e instanceof ApiError ? JSON.stringify(e.detalle ?? "") : "";
+      setErrorReg(/password|contraseña/i.test(d) ? "La contraseña es muy común o muy débil. Usa una más larga y distinta." : mensajeError(e));
+    } finally { setCargando(false); }
   };
   return (
     <div className="absolute inset-0 z-[600] flex flex-col" style={PORTADA_BG}>
@@ -2567,9 +2390,10 @@ function RegistroCorreo({ onRegistrado, onVolver }: {
         </div>
       </div>
       <div className={`px-5 ${teclado ? "pb-10" : "pb-5"} pt-2 shrink-0 transition-all duration-200`}>
-        <button disabled={!listo} onClick={() => listo && crear()}
+        {errorReg && <p className="text-amber-400 text-xs text-center mb-2">{errorReg}</p>}
+        <button disabled={!listo || cargando} onClick={() => listo && !cargando && crear()}
           className={`${BTN} bg-[#FF6B00] text-neutral-950 font-semibold shadow-lg shadow-orange-500/25` + (!listo ? " opacity-40" : "")}>
-          Crear Cuenta <ChevronRight className="w-4 h-4" />
+          {cargando ? "Creando…" : <>Crear Cuenta <ChevronRight className="w-4 h-4" /></>}
         </button>
       </div>
     </div>
@@ -2598,17 +2422,11 @@ function ConfirmarCorreo({ correo, onConfirmado, onVolver, incrustado = false }:
       <p className="text-neutral-400 text-xs text-center leading-relaxed mt-2 mb-4">
         Enviamos un <span className="text-white font-semibold">enlace de confirmación</span> a <span className="text-white font-semibold">{correo}</span> desde <span className="text-orange-300 font-mono">confirma@towz.mx</span>. Abre el correo y toca el enlace — listo, no hay códigos que copiar.
       </p>
-      {/* SWAP-POINT: sin servidor de correo activo, este botón actúa como puente
-           local para completar la confirmación. En producción el usuario toca el
-           enlace dentro del correo enviado desde confirma@towz.mx */}
       <button onClick={onConfirmado}
         className={`${BTN} mt-1 bg-[#FF6B00] text-neutral-950 font-semibold`}>
-        Abrir enlace de confirmación
+        Ya confirmé, iniciar sesión
       </button>
-      <p className="text-neutral-500 text-[10px] text-center leading-snug mt-3">
-        En producción este paso se completa tocando el enlace dentro del correo; el remitente es confirma@towz.mx (do not reply).
-      </p>
-      <button onClick={() => { setReenviado(true); setTimeout(() => setReenviado(false), 3000); }}
+      <button onClick={() => { void api.reenviarConfirmacion(correo).catch(() => {}); setReenviado(true); setTimeout(() => setReenviado(false), 3000); }}
         className="w-full text-center text-orange-400 text-xs font-semibold mt-3">
         {reenviado ? "Enlace reenviado — revisa tu bandeja" : "Reenviar enlace"}
       </button>
