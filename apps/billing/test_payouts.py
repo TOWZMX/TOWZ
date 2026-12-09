@@ -265,3 +265,36 @@ class SemillaDemoTests(TestCase):
         self.assertEqual(Orden.objects.count(), 3)
         r = payouts.generar(timezone.localdate(), simular=True).organizaciones[0]
         self.assertEqual((r.resultado, r.ordenes, r.bruto), ("simulado", 3, D("2700.00")))
+
+    def test_reset_demo_brings_back_the_starting_point(self):
+        from io import StringIO
+        from unittest import mock
+        from apps.accounts.models import Usuario
+        from apps.fleet.models import EstatusUnidad, UnidadFlotilla
+        from apps.orders.services import saldo_efectivo
+        with mock.patch.dict("os.environ", self.ENV):
+            call_command("seed_demo", stdout=StringIO())
+            org = Organizacion.objects.get(nombre_comercial="Grúas Demo MTY")
+            MovimientoCuentaCorriente.objects.create(organizacion=org, tipo=TipoMovimiento.COBRO_EFECTIVO, monto=D("247.50"))
+            payouts.generar(timezone.localdate())          # pays last week's trips
+            self.assertEqual((PagoSocio.objects.count(), Orden.objects.exclude(pago_socio=None).count()), (1, 3))
+            Usuario.objects.create_user("pedro@x.com", None, rol=RolUsuario.CLIENTE, nombre_pila="Pedro", sin_cuenta=True)
+            org.efectivo_suspendido = True
+            org.save()
+            UnidadFlotilla.objects.update(estatus_operativo=EstatusUnidad.EN_RUTA_ORIGEN)
+            with self.assertRaises(Exception):              # needs --confirmar
+                call_command("reset_demo", stdout=StringIO())
+            call_command("reset_demo", "--confirmar", stdout=StringIO())
+            org.refresh_from_db()
+        self.assertEqual((PagoSocio.objects.count(), MovimientoCuentaCorriente.objects.count(), saldo_efectivo(org), org.efectivo_suspendido), (0, 0, D("0.00"), False))
+        self.assertEqual((Orden.objects.count(), Orden.objects.filter(payout_estatus="pendiente", pago_socio=None).count()), (3, 3))
+        self.assertFalse(Usuario.objects.filter(correo="pedro@x.com").exists())
+        self.assertEqual(UnidadFlotilla.objects.get().estatus_operativo, EstatusUnidad.DISPONIBLE)
+        self.assertTrue(AuditoriaLog.objects.filter(accion="demo_reiniciada").exists())
+
+    def test_reset_demo_refuses_without_the_switch(self):
+        from io import StringIO
+        from unittest import mock
+        with mock.patch.dict("os.environ", {"DEMO_SEED": "false"}):
+            with self.assertRaises(Exception):
+                call_command("reset_demo", "--confirmar", stdout=StringIO())
