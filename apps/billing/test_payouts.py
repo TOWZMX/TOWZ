@@ -1,0 +1,253 @@
+from datetime import date, datetime, timedelta
+from decimal import Decimal as D
+
+from django.core.management import call_command
+from django.test import TestCase
+from django.utils import timezone
+
+from apps.accounts.models import Organizacion, RolUsuario
+from apps.audit.models import AuditoriaLog
+from apps.billing import payouts
+from apps.billing.models import EstatusPagoSocio, MovimientoCuentaCorriente, PagoSocio, TipoMovimiento
+from apps.catalogs.models import ConfiguracionGlobal
+from apps.orders.models import EstatusOrden, Orden
+from apps.orders.test_flow import LAT, LNG, Mundo, api, usuario
+
+CLABE = "002010077777777771"  # valid check digit
+
+
+def hora(dia: date, h=12):
+    return timezone.make_aware(datetime(dia.year, dia.month, dia.day, h, 0))
+
+
+def orden(m, dia: date, total="900.00", socio="675.00", metodo="conekta_tarjeta", pago="capturado", **kw):
+    """A finished trip of this owner, with the split already saved. Built directly: the flow has its own tests."""
+    n = Orden.objects.count()
+    cli = usuario(f"c{n}@x.com", RolUsuario.CLIENTE)
+    campos = dict(
+        folio_global=f"TWP-261209-{n:05d}", cliente=cli, operador=m.op, unidad=m.unidad, organizacion_socio=m.org, tipo_unidad_id="A", estatus=EstatusOrden.COMPLETADA,
+        origen_direccion="O", origen_lat=LAT, origen_lng=LNG, destino_direccion="D", destino_lat=LAT, destino_lng=LNG,
+        distancia_estimada_km=D("5"), subtotal_base=D(total), total_final=D(total), metodo_pago=metodo, estatus_pago=pago,
+        monto_capturado=D(total) if pago == "capturado" else None, ts_fin=hora(dia),
+        payout_socio_monto=D(socio), payout_towz_monto=D("207.00"), payout_api_monto=D("18.00"), payout_operador_monto=D("270.00"),
+        payout_estatus="pendiente",
+    )
+    campos.update(kw)
+    return Orden.objects.create(**campos)
+
+
+# Payout day is Monday (0). Run on Monday 14 Dec 2026: the period is 7 to 13 Dec.
+HOY = date(2026, 12, 14)
+INI, FIN = date(2026, 12, 7), date(2026, 12, 13)
+
+
+class PeriodoTests(TestCase):
+    def test_week_ending_before_the_most_recent_payout_day(self):
+        for d in range(14, 21):  # Monday 14 to Sunday 20
+            self.assertEqual(payouts.periodo_para(date(2026, 12, d), 0), (INI, FIN))
+        self.assertEqual(payouts.periodo_para(date(2026, 12, 21), 0), (date(2026, 12, 14), date(2026, 12, 20)))
+
+    def test_other_payout_day(self):
+        # payout day Friday (4): run on Friday 18 Dec covers Fri 11 to Thu 17
+        self.assertEqual(payouts.periodo_para(date(2026, 12, 18), 4), (date(2026, 12, 11), date(2026, 12, 17)))
+
+
+class GenerarTests(TestCase):
+    def setUp(self):
+        self.m = Mundo()
+        self.org = self.m.org
+        self.org.clabe_interbancaria = CLABE
+        self.org.save()
+        self.admin = usuario("admin@x.com", RolUsuario.ADMIN)
+
+    def test_card_trips_of_the_week_are_added_up(self):
+        a, b = orden(self.m, date(2026, 12, 8)), orden(self.m, date(2026, 12, 13), total="1000.00", socio="750.00")
+        r = payouts.generar(HOY, admin=self.admin).organizaciones[0]
+        self.assertEqual((r.resultado, r.ordenes, r.bruto, r.compensacion, r.neto), ("creado", 2, D("1425.00"), D("0.00"), D("1425.00")))
+        p = PagoSocio.objects.get()
+        self.assertEqual((p.periodo_inicio, p.periodo_fin, p.estatus, p.clabe_destino), (INI, FIN, EstatusPagoSocio.PENDIENTE, CLABE))
+        for o in (a, b):
+            o.refresh_from_db()
+            self.assertEqual((o.pago_socio_id, o.payout_estatus), (p.pk, "programado"))
+
+    def test_simulation_changes_nothing(self):
+        o = orden(self.m, date(2026, 12, 9))
+        r = payouts.generar(HOY, simular=True).organizaciones[0]
+        self.assertEqual((r.resultado, r.neto), ("simulado", D("675.00")))
+        o.refresh_from_db()
+        self.assertEqual((PagoSocio.objects.count(), o.pago_socio_id, o.payout_estatus), (0, None, "pendiente"))
+
+    def test_running_twice_does_not_duplicate(self):
+        orden(self.m, date(2026, 12, 9))
+        payouts.generar(HOY)
+        r = payouts.generar(HOY).organizaciones[0]
+        self.assertEqual(r.resultado, "ya_existia")
+        self.assertEqual(PagoSocio.objects.count(), 1)
+
+    def test_trips_outside_or_not_eligible_are_left_out(self):
+        orden(self.m, date(2026, 12, 14))                                  # after the period
+        orden(self.m, date(2026, 12, 9), metodo="efectivo", pago="sin_pago")  # cash trips are not paid out
+        orden(self.m, date(2026, 12, 9), pago="liberado")                  # hold released, nothing was charged
+        orden(self.m, date(2026, 12, 9), estatus=EstatusOrden.CANCELADA, pago="liberado")
+        orden(self.m, date(2026, 12, 9), payout_estatus="dispersado")
+        r = payouts.generar(HOY).organizaciones[0]
+        self.assertEqual((r.resultado, PagoSocio.objects.count()), ("sin_ordenes", 0))
+
+    def test_the_edges_of_the_week_use_monterrey_time(self):
+        inicio = orden(self.m, INI, ts_fin=hora(INI, 0))       # 00:00 on Monday: in
+        fin = orden(self.m, FIN, ts_fin=hora(FIN, 23))         # 23:00 on Sunday: in
+        antes = orden(self.m, INI - timedelta(days=1), ts_fin=hora(INI - timedelta(days=1), 23))  # last week, never paid: caught up
+        despues = orden(self.m, HOY, ts_fin=hora(HOY, 0))      # 00:00 on the next Monday: out
+        payouts.generar(HOY)
+        for o, dentro in ((inicio, True), (fin, True), (antes, True), (despues, False)):
+            o.refresh_from_db()
+            self.assertEqual(o.pago_socio_id is not None, dentro)
+
+    def test_refunded_trips_wait_for_review(self):
+        ok = orden(self.m, date(2026, 12, 9))
+        reem = orden(self.m, date(2026, 12, 9), monto_reembolsado=D("100.00"))
+        r = payouts.generar(HOY).organizaciones[0]
+        self.assertEqual((r.ordenes, r.en_revision, r.bruto), (1, 1, D("675.00")))
+        reem.refresh_from_db()
+        self.assertEqual((reem.pago_socio_id, reem.payout_estatus), (None, "pendiente"))
+
+    def test_cash_balance_is_offset_against_the_payout(self):
+        MovimientoCuentaCorriente.objects.create(organizacion=self.org, tipo=TipoMovimiento.COBRO_EFECTIVO, monto=D("247.50"))
+        orden(self.m, date(2026, 12, 9))
+        r = payouts.generar(HOY).organizaciones[0]
+        self.assertEqual((r.bruto, r.compensacion, r.neto), (D("675.00"), D("247.50"), D("427.50")))
+        p = PagoSocio.objects.get()
+        self.assertEqual((p.monto_bruto, p.compensacion_efectivo, p.monto_neto), (D("675.00"), D("247.50"), D("427.50")))
+        from apps.orders.services import saldo_efectivo
+        self.assertEqual(saldo_efectivo(self.org), D("0.00"))
+        mov = MovimientoCuentaCorriente.objects.get(tipo=TipoMovimiento.COMPENSACION_PAYOUT)
+        self.assertEqual((mov.monto, mov.pago_id), (D("-247.50"), p.pk))
+
+    def test_a_bigger_debt_than_the_payout_is_cleared_in_part_and_nothing_is_transferred(self):
+        MovimientoCuentaCorriente.objects.create(organizacion=self.org, tipo=TipoMovimiento.COBRO_EFECTIVO, monto=D("1000.00"))
+        o = orden(self.m, date(2026, 12, 9))
+        self.org.clabe_interbancaria = ""   # not needed: nothing to transfer
+        self.org.save()
+        r = payouts.generar(HOY).organizaciones[0]
+        self.assertEqual((r.resultado, r.compensacion, r.neto), ("creado", D("675.00"), D("0.00")))
+        p = PagoSocio.objects.get()
+        self.assertEqual((p.estatus, p.conekta_referencia), (EstatusPagoSocio.DISPERSADO, "compensado_con_efectivo"))
+        o.refresh_from_db()
+        self.assertEqual(o.payout_estatus, "dispersado")
+        from apps.orders.services import saldo_efectivo
+        self.assertEqual(saldo_efectivo(self.org), D("325.00"))
+
+    def test_an_owner_without_clabe_is_skipped_and_nothing_is_offset(self):
+        self.org.clabe_interbancaria = ""
+        self.org.save()
+        MovimientoCuentaCorriente.objects.create(organizacion=self.org, tipo=TipoMovimiento.COBRO_EFECTIVO, monto=D("100.00"))
+        o = orden(self.m, date(2026, 12, 9))
+        r = payouts.generar(HOY).organizaciones[0]
+        self.assertEqual((r.resultado, PagoSocio.objects.count(), MovimientoCuentaCorriente.objects.count()), ("sin_clabe", 0, 1))
+        o.refresh_from_db()
+        self.assertIsNone(o.pago_socio_id)
+
+    def test_each_owner_is_paid_for_their_own_trips_only(self):
+        otro = Mundo(sufijo="2", org=Organizacion.objects.create(tipo_entidad="flotilla", nombre_comercial="Flota 2", razon_social="F", rfc="ABC010101AB2", clabe_interbancaria=CLABE))
+        orden(self.m, date(2026, 12, 9))
+        orden(otro, date(2026, 12, 9), total="1000.00", socio="750.00")
+        payouts.generar(HOY)
+        self.assertEqual({p.organizacion_id: p.monto_neto for p in PagoSocio.objects.all()}, {self.org.pk: D("675.00"), otro.org.pk: D("750.00")})
+
+    def test_government_and_company_accounts_are_not_fleet_owners(self):
+        Organizacion.objects.create(tipo_entidad="empresa", nombre_comercial="Empresa", razon_social="E", rfc="ABC010101AB3")
+        self.assertEqual([o.organizacion for o in payouts.generar(HOY, simular=True).organizaciones], ["Flota 1"])
+
+    def test_cash_resumes_when_the_balance_falls_back_under_the_limit(self):
+        limite = ConfiguracionGlobal.actual().limite_credito_efectivo
+        MovimientoCuentaCorriente.objects.create(organizacion=self.org, tipo=TipoMovimiento.COBRO_EFECTIVO, monto=limite + D("100.00"))
+        self.org.efectivo_suspendido = True
+        self.org.save()
+        orden(self.m, date(2026, 12, 9))
+        payouts.generar(HOY)
+        self.org.refresh_from_db()
+        self.assertFalse(self.org.efectivo_suspendido)
+
+    def test_creating_a_payout_is_audited(self):
+        orden(self.m, date(2026, 12, 9))
+        payouts.generar(HOY, admin=self.admin)
+        self.assertTrue(AuditoriaLog.objects.filter(accion="pago_socio_generado", usuario=self.admin).exists())
+
+    def test_command_prints_a_summary(self):
+        from io import StringIO
+        orden(self.m, date(2026, 12, 9))
+        out = StringIO()
+        call_command("generar_pagos_semanales", "--fecha", "2026-12-14", "--simular", stdout=out)
+        self.assertIn("simulacion", out.getvalue())
+        self.assertIn("Flota 1: simulado", out.getvalue())
+        self.assertEqual(PagoSocio.objects.count(), 0)
+
+
+class LiquidacionYEstadosTests(TestCase):
+    def setUp(self):
+        self.m = Mundo()
+        self.org = self.m.org
+        self.org.clabe_interbancaria = CLABE
+        self.org.save()
+        self.admin = usuario("admin@x.com", RolUsuario.ADMIN)
+
+    def pago(self):
+        orden(self.m, date(2026, 12, 9))
+        payouts.generar(HOY)
+        return PagoSocio.objects.get()
+
+    def test_mark_as_paid_needs_a_reference_and_updates_the_orders(self):
+        p = self.pago()
+        c = api(self.admin)
+        self.assertEqual(c.post(f"/api/pagos-socios/{p.pk}/dispersado/", {"referencia": ""}, format="json").status_code, 400)
+        r = c.post(f"/api/pagos-socios/{p.pk}/dispersado/", {"referencia": "SPEI-12345"}, format="json")
+        self.assertEqual((r.status_code, r.json()["estatus"], r.json()["referencia"]), (200, "dispersado", "SPEI-12345"))
+        self.assertEqual(Orden.objects.get().payout_estatus, "dispersado")
+        self.assertEqual(c.post(f"/api/pagos-socios/{p.pk}/dispersado/", {"referencia": "OTRA"}, format="json").status_code, 409)
+
+    def test_a_failed_transfer_can_be_marked_paid_later(self):
+        p = self.pago()
+        c = api(self.admin)
+        self.assertEqual(c.post(f"/api/pagos-socios/{p.pk}/fallido/", {"motivo": "CLABE rechazada"}, format="json").json()["estatus"], "fallido")
+        self.assertEqual(Orden.objects.get().payout_estatus, "programado")
+        self.assertEqual(c.post(f"/api/pagos-socios/{p.pk}/dispersado/", {"referencia": "SPEI-2"}, format="json").status_code, 200)
+
+    def test_settling_the_cash_balance(self):
+        MovimientoCuentaCorriente.objects.create(organizacion=self.org, tipo=TipoMovimiento.COBRO_EFECTIVO, monto=D("300.00"))
+        c = api(self.admin)
+        r = c.post("/api/central/cuentas-efectivo/liquidar/", {"organizacion": str(self.org.pk), "monto": "120.00", "nota": "Depósito"}, format="json")
+        self.assertEqual((r.status_code, r.json()["saldo"]), (200, "180.00"))
+        r = c.post("/api/central/cuentas-efectivo/liquidar/", {"organizacion": str(self.org.pk), "monto": "500.00"}, format="json")
+        self.assertEqual((r.status_code, r.json()["codigo"]), (409, "monto_mayor_al_saldo"))
+
+    def test_generate_endpoint_defaults_to_a_dry_run(self):
+        orden(self.m, date(2026, 12, 9))
+        c = api(self.admin)
+        r = c.post("/api/pagos-socios/generar/", {"fecha": "2026-12-14"}, format="json")
+        self.assertEqual((r.status_code, r.json()["simulacion"], r.json()["organizaciones"][0]["resultado"]), (200, True, "simulado"))
+        self.assertEqual(PagoSocio.objects.count(), 0)
+        r = c.post("/api/pagos-socios/generar/", {"fecha": "2026-12-14", "simular": False}, format="json")
+        self.assertEqual(r.json()["organizaciones"][0]["resultado"], "creado")
+        self.assertEqual(PagoSocio.objects.count(), 1)
+
+    def test_list_masks_the_clabe_and_owners_see_only_their_own(self):
+        p = self.pago()
+        c = api(self.admin)
+        fila = c.get("/api/pagos-socios/").json()[0]
+        self.assertEqual((fila["monto_neto"], fila["ordenes"], fila["clabe_destino"][-4:]), ("675.00", 1, CLABE[-4:]))
+        self.assertNotIn(CLABE, str(fila))
+        socio = usuario("socio@x.com", RolUsuario.SOCIO_FLOTILLA, organizacion=self.org)
+        self.assertEqual(len(api(socio).get("/api/pagos-socios/").json()), 1)
+        otro_org = Organizacion.objects.create(tipo_entidad="flotilla", nombre_comercial="Otra", razon_social="O", rfc="ABC010101AB9")
+        otro = usuario("otro@x.com", RolUsuario.SOCIO_FLOTILLA, organizacion=otro_org)
+        self.assertEqual(api(otro).get("/api/pagos-socios/").json(), [])
+
+    def test_only_admins_can_change_anything(self):
+        p = self.pago()
+        for rol in (RolUsuario.SERVICIO_CLIENTE, RolUsuario.CONSULTOR, RolUsuario.SOCIO_FLOTILLA, RolUsuario.OPERADOR, RolUsuario.CLIENTE):
+            c = api(usuario(f"{rol}@x.com", rol, organizacion=self.org))
+            self.assertEqual(c.post("/api/pagos-socios/generar/", {}, format="json").status_code, 403, rol)
+            self.assertEqual(c.post(f"/api/pagos-socios/{p.pk}/dispersado/", {"referencia": "X"}, format="json").status_code, 403, rol)
+            self.assertEqual(c.post("/api/central/cuentas-efectivo/liquidar/", {"organizacion": str(self.org.pk), "monto": "1"}, format="json").status_code, 403, rol)
+        for rol in (RolUsuario.CLIENTE, RolUsuario.OPERADOR, RolUsuario.SERVICIO_CLIENTE):
+            self.assertEqual(api(usuario(f"v{rol}@x.com", rol)).get("/api/pagos-socios/").status_code, 403, rol)

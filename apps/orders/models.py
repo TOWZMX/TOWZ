@@ -164,6 +164,8 @@ class Orden(UUIDModel):
     payout_api_monto = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     payout_operador_monto = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     payout_estatus = models.CharField(max_length=15, choices=PayoutEstatus.choices, blank=True)
+    # The weekly owner payout that included this order (card trips only; cash trips are settled through the cash account).
+    pago_socio = models.ForeignKey("billing.PagoSocio", null=True, blank=True, on_delete=models.PROTECT, related_name="ordenes")
 
     cancelacion_motivo = models.ForeignKey("catalogs.MotivoCancelacion", null=True, blank=True, on_delete=models.SET_NULL)
     cancelacion_razon = models.CharField(max_length=300, blank=True)
