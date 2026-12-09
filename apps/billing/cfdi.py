@@ -146,7 +146,8 @@ class ProveedorFacturapi:
             "customer": {
                 "legal_name": r.razon_social, "tax_id": r.rfc, "tax_system": r.regimen_fiscal,
                 "address": {"zip": r.codigo_postal},
-                **({"email": r.correo} if r.correo else {}),
+                # No email on purpose: this system sends no invoice emails yet, and Facturapi rejects addresses it does not
+                # accept (the demo ones, for example), which would block an invoice that does not need one.
             },
             "items": [{
                 "quantity": 1,
