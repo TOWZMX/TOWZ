@@ -7,5 +7,6 @@ urlpatterns = [
     path("unidades/ubicacion/", views.UbicacionView.as_view(), name="unidad-ubicacion"),
     path("unidades/estatus/", views.EstatusUnidadView.as_view(), name="unidad-estatus"),
     path("central/unidades/", central.CentralUnidadesView.as_view(), name="central-unidades"),
+    path("central/documentos/", central.CentralDocumentosView.as_view(), name="central-documentos"),
     path("central/cuentas-efectivo/", central.CentralCuentasEfectivoView.as_view(), name="central-cuentas-efectivo"),
 ]

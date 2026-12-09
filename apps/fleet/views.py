@@ -7,6 +7,7 @@ from apps.accounts.models import RolUsuario
 from apps.accounts.permissions import rol_requerido
 from apps.orders.models import EstatusOrden, Orden
 
+from . import documentos
 from . import serializers as sz
 from .models import EstatusUnidad, UbicacionPing, UnidadFlotilla
 
@@ -67,6 +68,10 @@ class EstatusUnidadView(APIView):
                 return Response({"codigo": "unidad_en_servicio"}, status=409)
             if s.validated_data["estatus_operativo"] == EstatusUnidad.DISPONIBLE and request.user.pendiente_validacion:
                 return Response({"codigo": "operador_no_validado"}, status=403)
+            if s.validated_data["estatus_operativo"] == EstatusUnidad.DISPONIBLE:
+                fallas = documentos.bloqueantes(request.user, u)
+                if fallas:
+                    return Response({"codigo": "documentos_vencidos", "documentos": documentos.detalle_para_api(fallas)}, status=403)
             u.estatus_operativo = s.validated_data["estatus_operativo"]
             u.save(update_fields=["estatus_operativo"])
         return Response(sz.UnidadSerializer(u).data)

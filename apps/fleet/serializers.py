@@ -3,15 +3,26 @@ from datetime import timedelta
 from django.utils import timezone
 from rest_framework import serializers
 
+from . import documentos
 from .models import EstatusUnidad, UnidadFlotilla
 
 
 class UnidadSerializer(serializers.ModelSerializer):
+    # Warnings for Drive: expired, expiring soon or missing documents of this unit and its operator, and whether they block work.
+    documentos = serializers.SerializerMethodField()
+    bloqueada_por_documentos = serializers.SerializerMethodField()
+
     class Meta:
         model = UnidadFlotilla
         fields = ["id", "numero_economico", "tipo_unidad", "marca_modelo_anio", "placas", "foto_url", "estatus_operativo",
-                  "lat", "lng", "velocidad_kmh", "ultimo_ping_ts"]
+                  "lat", "lng", "velocidad_kmh", "ultimo_ping_ts", "documentos", "bloqueada_por_documentos"]
         read_only_fields = fields
+
+    def get_documentos(self, u):
+        return documentos.detalle_para_api(documentos.avisos(u.operador_actual, u))
+
+    def get_bloqueada_por_documentos(self, u):
+        return bool(documentos.bloqueantes(u.operador_actual, u))
 
 
 class PingSerializer(serializers.Serializer):

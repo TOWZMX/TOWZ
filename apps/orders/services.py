@@ -13,6 +13,7 @@ from apps.accounts.models import Organizacion, RolUsuario
 from apps.audit.service import registrar
 from apps.billing.models import MovimientoCuentaCorriente, TipoMovimiento
 from apps.catalogs.models import ConfiguracionGlobal
+from apps.fleet import documentos
 from apps.fleet.models import EstatusUnidad, UbicacionPing, UnidadFlotilla
 
 from apps.payments import service as pagos
@@ -80,6 +81,8 @@ def ofertas_para(usuario, ahora=None):
     """Searching orders whose current ring reaches one of the operator's available units, nearest first."""
     cfg = ConfiguracionGlobal.actual()
     unidades = list(UnidadFlotilla.objects.filter(operador_actual=usuario, activo=True, estatus_operativo=EstatusUnidad.DISPONIBLE))
+    # An expired license or unit document takes the unit out of the rings, even if it was already available.
+    unidades = [u for u in unidades if not documentos.bloqueantes(usuario, u)]
     if not unidades or usuario.pendiente_validacion or not usuario.activo:
         return []
     res = []
@@ -127,6 +130,8 @@ def _asignar(orden, unidad, actor, forzada: bool):
     operador = unidad.operador_actual
     if operador is None:
         raise ReglaDeNegocio("unidad_sin_operador")
+    if not forzada and documentos.bloqueantes(operador, unidad):
+        raise ReglaDeNegocio("documentos_vencidos", 403)
     if str(operador.pk) in orden.operadores_excluidos and not forzada:
         raise ReglaDeNegocio("operador_excluido", 403)
     if orden.folio_global is None:  # a re-broadcast order keeps the folio it already has

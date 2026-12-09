@@ -50,7 +50,8 @@ Code: `apps/orders/services.py` (rules), `views.py` (endpoints), `pricing.py` (m
 - **Lifting a cash suspension** is manual for now (edit the fleet in admin). No automatic lift and no settlement endpoint yet.
 - **Cancellation charges:** for card orders they are captured automatically (`docs/payments.md`). For cash orders they are recorded on the order but not collected: no cash debt for them yet.
 - **Phone orders, assumptions to confirm:** `servicio_cliente` (the call center) may create and quote them and sees the total; cards are not taken by phone (no secure way to take a card number; a payment link is the future option); a phone-only client is not merged into an account automatically when the person registers later (needs a verified phone); the phone match is exact, so a registered account whose phone was saved with spaces will not match; only admins can use manual assignment today (`asignar`), so a `servicio_cliente` dispatcher cannot, which may need to change.
-- **Not built yet:** the viewer portal's orders, push notifications (FCM), license-expiry blocking, and the weekly payouts.
+- **Built since:** license and unit-document expiry blocking and the viewer portal's data (`docs/documents-and-portal.md`), and the weekly payouts (`docs/payouts.md`).
+- **Not built yet:** push notifications (FCM).
 
 ## Offers show the driver's estimated pay
 
