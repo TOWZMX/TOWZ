@@ -1,9 +1,11 @@
 from django.urls import path
 
-from . import views
+from . import central, views
 
 urlpatterns = [
     path("unidades/mis-unidades/", views.MisUnidadesView.as_view(), name="mis-unidades"),
     path("unidades/ubicacion/", views.UbicacionView.as_view(), name="unidad-ubicacion"),
     path("unidades/estatus/", views.EstatusUnidadView.as_view(), name="unidad-estatus"),
+    path("central/unidades/", central.CentralUnidadesView.as_view(), name="central-unidades"),
+    path("central/cuentas-efectivo/", central.CentralCuentasEfectivoView.as_view(), name="central-cuentas-efectivo"),
 ]
