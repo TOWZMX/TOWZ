@@ -172,6 +172,16 @@ class DespachoTests(TestCase):
         for oculto in ("payout_socio_monto", "share_token", "desglose_precio"):
             self.assertNotIn(oculto, r[0])
 
+    def test_offer_shows_what_the_driver_would_earn(self):
+        m = Mundo(distancia=1)
+        org = m.unidad.organizacion
+        org.payout_operador_tipo, org.payout_operador_valor = "porcentaje", 40
+        org.save()
+        pedir(self.c)
+        r = self.ofertas(m.op)[0]
+        socio = D(r["total_final"]) * D("0.75")  # default split: 75% to the owner
+        self.assertEqual(D(r["payout_operador_estimado"]), (socio * D("0.40")).quantize(D("0.01")))
+
     def test_rings_expand_with_time(self):
         m = Mundo(distancia=5)
         o = pedir(self.c)

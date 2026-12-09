@@ -19,6 +19,9 @@ CUENTAS = [
 ]
 
 
+AVATAR_DEMO = "https://ui-avatars.com/api/?name=Demo+TOWZ&background=FF6B00&color=0a0a0a&size=256"
+
+
 class Command(BaseCommand):
     help = (
         "Create demo accounts (client, fleet owner, operator, admin, call center), one fleet and one unit parked near Monterrey's center. "
@@ -53,6 +56,14 @@ class Command(BaseCommand):
                 u.correo_verificado = True
                 u.save()
             cuentas[rol] = u
+        # El socio decide cuánto gana su conductor: 40% de la parte del socio
+        if org.payout_operador_tipo != "porcentaje":
+            org.payout_operador_tipo, org.payout_operador_valor = "porcentaje", 40
+            org.save()
+        # Drive exige foto de perfil en el primer inicio; la cuenta de demostración ya la trae
+        for rol in (RolUsuario.OPERADOR, RolUsuario.SOCIO_FLOTILLA):
+            cuentas[rol].avatar_url = AVATAR_DEMO
+            cuentas[rol].save(update_fields=["avatar_url"])
         operador = cuentas[RolUsuario.OPERADOR]
         if operador.parent_socio_id != cuentas[RolUsuario.SOCIO_FLOTILLA].pk or not operador.es_operador_activo:
             operador.parent_socio = cuentas[RolUsuario.SOCIO_FLOTILLA]

@@ -26,7 +26,7 @@ from . import serializers as sz
 from . import services
 from .geo import haversine_km
 from .models import CanalOrigen, EstatusOrden, ManiobraEvidencia, MetodoPago, Orden
-from .pricing import aplicar_precio_a_orden, calcular_precio
+from .pricing import aplicar_precio_a_orden, calcular_precio, calcular_reparto
 
 EsCliente = rol_requerido(RolUsuario.CLIENTE)
 EsOperador = rol_requerido(RolUsuario.OPERADOR, RolUsuario.SOCIO_FLOTILLA)
@@ -242,7 +242,10 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Crea
         out = []
         for dist, o, u in services.ofertas_para(request.user):
             item = sz.OrdenSerializer(o, context={**ctx, "vista": "operador"}).data
-            item.update({"distancia_a_origen_km": dist, "unidad": str(u.pk)})
+            # What this driver would earn, from the fleet owner's directive (the real amount is fixed at acceptance)
+            org = u.organizacion
+            estimado = calcular_reparto(o.total_final, None, org.payout_operador_tipo, org.payout_operador_valor).operador
+            item.update({"distancia_a_origen_km": dist, "unidad": str(u.pk), "payout_operador_estimado": str(estimado)})
             out.append(item)
         return Response(out)
 
