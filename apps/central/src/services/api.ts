@@ -176,7 +176,7 @@ export type PortalExpedienteApi = PortalOrdenApi & {
   evidencia: PortalEvidenciaApi | null;
 };
 export type FacturaApi = {
-  id: string; orden: string; estatus: "pendiente" | "timbrada" | "cancelada" | "error"; uuid_sat: string; rfc: string; razon_social: string;
+  id: string; orden: string; estatus: "pendiente" | "timbrada" | "cancelando" | "cancelada" | "error"; uuid_sat: string; rfc: string; razon_social: string;
   metodo_sat: string; forma_pago_sat: string; mes_fiscal: string; es_prueba: boolean; error: string; creado_en: string;
 };
 export type SolicitudFacturaApi = { rfc?: string; razon_social: string; codigo_postal: string; regimen_fiscal: string; uso_cfdi: string };
@@ -254,7 +254,9 @@ export const apiCentral = {
   portalCsv: (q: URLSearchParams) => descargarBlob(`/portal/ordenes/exportar/?${q.toString()}`),
   facturas: (orden: string) => peticion<FacturaApi[]>(`/ordenes/${orden}/facturas/`),
   pedirFactura: (orden: string, d: SolicitudFacturaApi) => peticion<FacturaApi>(`/ordenes/${orden}/factura/`, { cuerpo: d }),
-  cancelarFactura: (id: string, motivo: string) => peticion<FacturaApi>(`/facturas/${id}/cancelar/`, { cuerpo: { motivo } }),
+  cancelarFactura: (id: string, motivo: string, sustitucion?: string) =>
+    peticion<FacturaApi>(`/facturas/${id}/cancelar/`, { cuerpo: { motivo, ...(sustitucion?.trim() ? { sustitucion: sustitucion.trim() } : {}) } }),
+  actualizarFactura: (id: string) => peticion<FacturaApi>(`/facturas/${id}/actualizar/`, { cuerpo: {} }),
   archivoFactura: (id: string, tipo: "pdf" | "xml") => descargarBlob(`/facturas/${id}/archivo/${tipo}/`),
   cotizarTelefono: (d: { tipo_unidad: string; distancia_km: number; metodo_pago: string }) =>
     peticion<{ total_final: string }>("/ordenes/central/cotizar/", { cuerpo: d }),

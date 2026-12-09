@@ -11,6 +11,7 @@ const ESTATUS: Record<string, { txt: string; cls: string }> = {
   timbrada: { txt: "Timbrada", cls: "bg-green-500/20 text-green-300 border-green-500/40" },
   cancelada: { txt: "Cancelada", cls: "bg-neutral-700/40 text-neutral-300 border-neutral-600" },
   pendiente: { txt: "En proceso", cls: "bg-amber-500/20 text-amber-300 border-amber-500/40" },
+  cancelando: { txt: "Cancelando", cls: "bg-amber-500/20 text-amber-300 border-amber-500/40" },
   error: { txt: "Con error", cls: "bg-red-500/20 text-red-300 border-red-500/40" },
 };
 const MOTIVOS: Record<string, string> = {
@@ -20,6 +21,7 @@ const ERRORES: Record<string, string> = {
   sin_conexion: "Sin conexión con el servidor.",
   facturacion_no_configurada: "La facturación aún no está configurada en el servidor.",
   ya_facturada: "Esta orden ya tiene una factura vigente.",
+  rfc_generico_no_soportado: "Con el RFC genérico (público en general) hace falta una factura global, que aún no está disponible.",
   orden_no_facturable: "Solo se factura una orden concluida con importe.",
   rfc_requerido: "Escribe el RFC: el cliente no tiene uno guardado.",
   factura_no_timbrada: "Solo se puede cancelar una factura timbrada.",
@@ -43,12 +45,12 @@ export default function FacturaOrden({ ordenId }: { ordenId: string }) {
   const [ocupado, setOcupado] = useState("");
   const [formulario, setFormulario] = useState(false);
   const [f, setF] = useState({ rfc: "", razon_social: "", codigo_postal: "", regimen_fiscal: "", uso_cfdi: "G03" });
-  const [cancelando, setCancelando] = useState<{ id: string; motivo: string } | null>(null);
+  const [cancelando, setCancelando] = useState<{ id: string; motivo: string; sustitucion: string } | null>(null);
 
   const cargar = useCallback(() => apiCentral.facturas(ordenId).then(setFacturas).catch(e => { setFacturas([]); setError(msg(e)); }), [ordenId]);
   useEffect(() => { void cargar(); }, [cargar]);
 
-  const vigente = facturas?.some(x => x.estatus === "timbrada" || x.estatus === "pendiente") ?? false;
+  const vigente = facturas?.some(x => x.estatus === "timbrada" || x.estatus === "pendiente" || x.estatus === "cancelando") ?? false;
   const valido = f.razon_social.trim().length > 2 && /^\d{5}$/.test(f.codigo_postal) && /^\d{3}$/.test(f.regimen_fiscal) && /^[A-Za-z]\d{2}$/.test(f.uso_cfdi);
 
   const pedir = async () => {
@@ -68,7 +70,12 @@ export default function FacturaOrden({ ordenId }: { ordenId: string }) {
   const cancelar = async () => {
     if (!cancelando) return;
     setOcupado("cancelar"); setError("");
-    try { await apiCentral.cancelarFactura(cancelando.id, cancelando.motivo); setCancelando(null); await cargar(); }
+    try { await apiCentral.cancelarFactura(cancelando.id, cancelando.motivo, cancelando.sustitucion); setCancelando(null); await cargar(); }
+    catch (e) { setError(msg(e)); } finally { setOcupado(""); }
+  };
+  const refrescar = async (id: string) => {
+    setOcupado(`act${id}`); setError("");
+    try { await apiCentral.actualizarFactura(id); await cargar(); }
     catch (e) { setError(msg(e)); } finally { setOcupado(""); }
   };
   const campo = (k: keyof typeof f, ph: string, ancho = "") => (
@@ -95,6 +102,17 @@ export default function FacturaOrden({ ordenId }: { ordenId: string }) {
               <p className="text-neutral-200 text-sm">{x.razon_social} <span className="text-neutral-500 text-xs">· {x.rfc}</span></p>
               {x.uuid_sat && <p className="text-neutral-500 text-[10px] break-all">UUID {x.uuid_sat}</p>}
               {x.estatus === "error" && <p className="text-red-300 text-xs">El proveedor devolvió un error{x.error ? ` (${x.error})` : ""}. Puedes volver a intentarlo.</p>}
+              {(x.estatus === "pendiente" || x.estatus === "cancelando") && (
+                <div className="space-y-2">
+                  <p className="text-amber-200 text-xs">{x.estatus === "pendiente"
+                    ? "El proveedor aún está timbrando esta factura. No pidas otra: actualiza en unos segundos."
+                    : "La cancelación espera la confirmación del receptor o del SAT. La factura sigue vigente mientras tanto."}</p>
+                  <button onClick={() => void refrescar(x.id)} disabled={!!ocupado}
+                    className="h-9 px-3 rounded-xl bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-bold flex items-center gap-1.5 disabled:opacity-40 active:scale-95">
+                    {ocupado === `act${x.id}` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null} Actualizar estado
+                  </button>
+                </div>
+              )}
               {x.estatus === "timbrada" && (
                 <div className="flex flex-wrap gap-2">
                   {(["pdf", "xml"] as const).map(t => (
@@ -104,17 +122,22 @@ export default function FacturaOrden({ ordenId }: { ordenId: string }) {
                     </button>
                   ))}
                   {esAdmin && !cancelando && (
-                    <button onClick={() => setCancelando({ id: x.id, motivo: "02" })} className="h-9 px-3 rounded-xl text-red-400 text-xs font-bold hover:bg-red-500/10 active:scale-95">Cancelar factura</button>
+                    <button onClick={() => setCancelando({ id: x.id, motivo: "02", sustitucion: "" })} className="h-9 px-3 rounded-xl text-red-400 text-xs font-bold hover:bg-red-500/10 active:scale-95">Cancelar factura</button>
                   )}
                 </div>
               )}
               {cancelando?.id === x.id && (
                 <div className="space-y-2 bg-red-500/10 border border-red-500/30 rounded-xl p-3">
                   <p className="text-red-200 text-xs">Se cancela ante el SAT. No se puede deshacer; si hace falta, se emite otra factura.</p>
-                  <select value={cancelando.motivo} onChange={e => setCancelando({ id: x.id, motivo: e.target.value })}
+                  <select value={cancelando.motivo} onChange={e => setCancelando({ id: x.id, motivo: e.target.value, sustitucion: cancelando.sustitucion })}
                     className="w-full h-10 rounded-xl bg-neutral-800 border border-neutral-700 px-3 text-xs text-white">
                     {Object.entries(MOTIVOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                   </select>
+                  {(cancelando.motivo === "01" || cancelando.motivo === "04") && (
+                    <input value={cancelando.sustitucion} onChange={e => setCancelando({ ...cancelando, sustitucion: e.target.value })}
+                      placeholder="UUID de la factura que la sustituye"
+                      className="w-full h-10 rounded-xl bg-neutral-800 border border-neutral-700 px-3 text-xs text-white outline-none focus:border-orange-600" />
+                  )}
                   <div className="flex gap-2">
                     <button onClick={() => setCancelando(null)} className="flex-1 h-9 rounded-xl bg-neutral-800 border border-neutral-700 text-neutral-300 text-xs font-semibold active:scale-95">No cancelar</button>
                     <button onClick={() => void cancelar()} disabled={ocupado === "cancelar"} className="flex-1 h-9 rounded-xl bg-red-600 text-white text-xs font-bold disabled:opacity-40 active:scale-95">Sí, cancelar factura</button>
