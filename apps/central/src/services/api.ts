@@ -136,6 +136,9 @@ export type CondicionesApi = {
 };
 export type FestivoApi = { id: string; fecha: string; conmemoracion: string; activo: boolean };
 
+export type AgendaApi = { id: string; tipo: string; nombre: string; contacto: string; extra: Record<string, string>; contactos: number; creado: string };
+export type ImportacionAgendaApi = { agregadas: number; omitidas: number; errores: { fila: number; codigo: string }[] };
+
 export const apiCentral = {
   async login(correo: string, password: string): Promise<UsuarioApi> {
     const j = await peticion("/auth/login/", { cuerpo: { correo, password, app: "central" }, auth: false });
@@ -156,6 +159,10 @@ export const apiCentral = {
   festivos: () => peticion<FestivoApi[]>("/central/festivos/"),
   agregarFestivo: (fecha: string, conmemoracion: string) => peticion<FestivoApi>("/central/festivos/", { cuerpo: { fecha, conmemoracion } }),
   borrarFestivo: (id: string) => peticion(`/central/festivos/${id}/`, { metodo: "DELETE" }),
+  agenda: (tipo: string) => peticion<AgendaApi[]>(`/central/agenda/${tipo}/`),
+  agregarAgenda: (tipo: string, d: { nombre: string; contacto: string; extra: Record<string, string> }) => peticion<AgendaApi>(`/central/agenda/${tipo}/`, { cuerpo: d }),
+  importarAgenda: (tipo: string, filas: { nombre: string; contacto: string; extra: Record<string, string> }[]) =>
+    peticion<ImportacionAgendaApi>(`/central/agenda/${tipo}/importar/`, { cuerpo: { filas } }),
   pagosSocios: () => peticion<PagoSocioApi[]>("/pagos-socios/"),
   generarPagos: (simular: boolean) => peticion<ResumenPagosApi>("/pagos-socios/generar/", { cuerpo: { simular } }),
   pagoDispersado: (id: string, referencia: string) => peticion<PagoSocioApi>(`/pagos-socios/${id}/dispersado/`, { cuerpo: { referencia } }),

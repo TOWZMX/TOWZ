@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Search, Trash2, Upload, Download, X } from "lucide-react";
 import {
-  condicionesActivas, guardarCfg, guardarInterno, guardarUi, leerAgenda, leerBuzon, leerCfg, leerUi,
+  condicionesActivas, guardarCfg, guardarInterno, guardarUi, leerBuzon, leerCfg, leerUi,
   leerInternos, proximoFestivo, validarPasswordSegura, NOMBRE_AGENDA,
   type CfgCentral, type DiaFestivo, type RolInterno, type RangoHora, type TipoAgenda, type UsuarioInterno,
 } from "./datos";
@@ -16,7 +16,8 @@ import { emitirEvento, leerLog } from "../utils/syncLog";
 import { db } from "../services/towzStorage";
 import { Caja, Toggle, Num } from "./PanelUi";
 import { TabCondicionesApi, TabCostosApi, TabFestivosApi } from "./PanelPrecios";
-import { hayApi } from "../services/api";
+import { apiCentral, hayApi } from "../services/api";
+import { cargarAgenda, agregarEntrada, csvDeAgenda, filasDeCsv, mensajeAgenda, CAMPOS_EXTRA } from "./agendaDatos";
 
 const ISO = (d: Date) => d.toISOString().slice(0, 10);
 const DIAS_SEM = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
@@ -246,41 +247,52 @@ function TabUsuarios({ yo }: { yo: string }) {
 function TabAgendaMasiva({ yo }: { yo: string }) {
   const [tipo, setTipo] = useState<TipoAgenda>("proveedores");
   const [version, setVersion] = useState(0);
+  const [lista, setLista] = useState<Awaited<ReturnType<typeof cargarAgenda>>>([]);
+  const [aviso, setAviso] = useState("");
+  const [error, setError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
-  const lista = useMemo(() => leerAgenda(tipo), [tipo, version]);
+  useEffect(() => {
+    let vivo = true;
+    cargarAgenda(tipo).then(l => { if (vivo) setLista(l); }).catch(e => { if (vivo) setError(mensajeAgenda(e)); });
+    return () => { vivo = false; };
+  }, [tipo, version]);
   const exportar = () => {
-    const cab = ["id", "nombre", "contacto", ...Object.keys(lista[0]?.extra ?? {})];
-    const filas = [cab.join(",")];
-    lista.forEach(e => filas.push([e.id, `"${e.nombre}"`, `"${e.contacto}"`, ...Object.values(e.extra).map(v => `"${v}"`)].join(",")));
-    const blob = new Blob([filas.join("\n")], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob(["\uFEFF" + csvDeAgenda(tipo, lista)], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `agenda_${tipo}.csv`; a.click(); URL.revokeObjectURL(a.href);
   };
-  const importar = (f: File) => f.text().then(txt => {
-    const lineas = txt.split("\n").slice(1).filter(l => l.trim());
-    const nuevos = lineas.map(l => {
-      const c = l.split(",").map(x => x.replace(/^"|"$/g, ""));
-      return { id: `${tipo.slice(0, 3).toUpperCase()}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6)}`, nombre: c[0] ?? "", contacto: c[1] ?? "", extra: Object.fromEntries(c.slice(2).map((v, i) => [`Campo${i + 1}`, v])), creado: ISO(new Date()), contactos: 0 };
-    });
-    import("../central/datos").then(m => {
-      nuevos.forEach(e => m.agregarAgenda(tipo, e as typeof e));
-      emitirEvento("agenda_importacion", "central", { tipo, registros: nuevos.length, de: yo });
+  const importar = (f: File) => f.text().then(async txt => {
+    setAviso(""); setError("");
+    const filas = filasDeCsv(tipo, txt);
+    try {
+      if (hayApi) {
+        const r = await apiCentral.importarAgenda(tipo, filas);
+        const malas = r.errores.slice(0, 5).map(e => `fila ${e.fila}`).join(", ");
+        setAviso(`Se agregaron ${r.agregadas}. ${r.omitidas} ya existían${r.errores.length ? `. ${r.errores.length} con error (${malas}${r.errores.length > 5 ? "…" : ""})` : ""}.`);
+        emitirEvento("agenda_importacion", "central", { tipo, registros: r.agregadas, de: yo });
+      } else {
+        for (const fila of filas) await agregarEntrada(tipo, fila);
+        setAviso(`Se agregaron ${filas.length}.`);
+      }
       setVersion(v => v + 1);
-    });
+    } catch (e) { setError(mensajeAgenda(e)); }
   });
   return (
     <div className="space-y-4">
-      <Caja titulo="Agenda Masiva" desc="Descarga la agenda actual o importa registros desde CSV.">
+      <Caja titulo="Agenda Masiva" desc="Descarga la agenda actual o importa registros desde CSV. Columnas: nombre, contacto y los campos de cada tipo, en ese orden.">
         <div className="flex flex-wrap gap-2">
           {(Object.keys(NOMBRE_AGENDA) as TipoAgenda[]).map(t => (
-            <button key={t} onClick={() => setTipo(t)}
+            <button key={t} onClick={() => { setTipo(t); setAviso(""); setError(""); }}
               className={`h-9 px-3 rounded-xl text-xs font-bold border active:scale-95 transition ${tipo === t ? "bg-orange-600 border-orange-500 text-white" : "bg-neutral-800 border-neutral-700 text-neutral-400"}`}>{NOMBRE_AGENDA[t]}</button>
           ))}
         </div>
         <div className="flex flex-wrap gap-2">
           <button onClick={exportar} className="h-10 px-4 rounded-xl bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition"><Download className="w-4 h-4" /> Descargar CSV</button>
           <button onClick={() => fileRef.current?.click()} className="h-10 px-4 rounded-xl bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition"><Upload className="w-4 h-4" /> Importar CSV</button>
-          <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={e => e.target.files?.[0] && importar(e.target.files[0])} />
+          <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void importar(f); e.target.value = ""; }} />
         </div>
+        <p className="text-neutral-600 text-[11px]">Columnas para {NOMBRE_AGENDA[tipo]}: nombre, contacto{CAMPOS_EXTRA[tipo].map(c => `, ${c}`).join("")}. Los nombres que ya existen se omiten.</p>
+        {aviso && <p className="text-green-400 text-xs">{aviso}</p>}
+        {error && <p className="text-red-400 text-xs">{error}</p>}
         <p className="text-neutral-500 text-[11px]">Registros actuales en <b className="text-white">{NOMBRE_AGENDA[tipo]}</b>: {lista.length}</p>
         {lista.length === 0 && <p className="text-neutral-600 text-sm">La agenda está vacía. Importa un CSV o agrega registros desde la pestaña Agenda.</p>}
       </Caja>

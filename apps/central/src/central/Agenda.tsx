@@ -2,27 +2,23 @@
    Sin mocks de agenda. Estado vacío elegante. Solo registros reales.
    ============================================================================= */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Plus, Search, X, BookUser } from "lucide-react";
-import { agregarAgenda, guardarUi, leerAgenda, leerUi, NOMBRE_AGENDA, type EntradaAgenda, type RolInterno, type TipoAgenda } from "./datos";
+import { guardarUi, leerUi, NOMBRE_AGENDA, type EntradaAgenda, type RolInterno, type TipoAgenda } from "./datos";
+import { agregarEntrada, cargarAgenda, CAMPOS_EXTRA as CAMPOS_EXTRA_BASE, mensajeAgenda } from "./agendaDatos";
 import { emitirEvento } from "../utils/syncLog";
 
 const TIPOS: TipoAgenda[] = ["proveedores", "aseguradoras", "dependencias", "municipios", "corralones", "agencias"];
 const DIAS_HIST = [7, 30, 90, 180] as const;
 const COLOR_TIPO: Record<string, string> = { A: "text-orange-300", B: "text-yellow-300", C: "text-green-300", D: "text-sky-300" };
-const ISO = (d: Date) => d.toISOString().slice(0, 10);
 
-const CAMPOS_EXTRA: Record<TipoAgenda, string[]> = {
-  proveedores: ["Unidad", "Placas", "Tipo", "CLABE"],
-  aseguradoras: ["RFC", "Empresa"],
-  dependencias: ["RFC", "Titular"],
-  municipios: ["Alcalde"],
-  corralones: ["Dirección"],
-  agencias: ["Marca", "Dirección"],
-};
+const CAMPOS_EXTRA = CAMPOS_EXTRA_BASE;
 
 function SubAgenda({ tipo, rol, yo }: { tipo: TipoAgenda; rol: RolInterno; yo: string }) {
   const [version, setVersion] = useState(0);
+  const [lista, setLista] = useState<EntradaAgenda[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [diasHist, setDiasHist] = useState<number>(30);
   const [filtroGrua, setFiltroGrua] = useState<"" | "A" | "B" | "C" | "D">("");
@@ -32,7 +28,11 @@ function SubAgenda({ tipo, rol, yo }: { tipo: TipoAgenda; rol: RolInterno; yo: s
   const [extra, setExtra] = useState<Record<string, string>>({});
   const puedeAgregar = rol === "superusuario" || rol === "administrador";
 
-  const lista = useMemo(() => leerAgenda(tipo), [tipo, version]);
+  useEffect(() => {
+    let vivo = true;
+    cargarAgenda(tipo).then(l => { if (vivo) { setLista(l); setCargando(false); } }).catch(e => { if (vivo) { setError(mensajeAgenda(e)); setCargando(false); } });
+    return () => { vivo = false; };
+  }, [tipo, version]);
   const filtrada = useMemo(() => lista.filter(e => {
     if (filtroGrua && (e.extra.Tipo ?? "") !== filtroGrua) return false;
     const t = q.trim().toLowerCase();
@@ -46,15 +46,13 @@ function SubAgenda({ tipo, rol, yo }: { tipo: TipoAgenda; rol: RolInterno; yo: s
     top: [] as EntradaAgenda[],
   }), [lista, diasHist]);
 
-  const guardar = () => {
+  const guardar = async () => {
     if (!nombre.trim() || !contacto.trim()) return;
-    const e: EntradaAgenda = {
-      id: `${tipo.slice(0, 3).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`,
-      nombre: nombre.trim(), contacto: contacto.trim(), extra, creado: ISO(new Date()), contactos: 0,
-    };
-    agregarAgenda(tipo, e);
-    emitirEvento("agenda_alta", "central", { tipo, nombre: e.nombre, de: yo });
-    setAlta(false); setNombre(""); setContacto(""); setExtra({}); setVersion(v => v + 1);
+    try {
+      await agregarEntrada(tipo, { nombre: nombre.trim(), contacto: contacto.trim(), extra: Object.fromEntries(Object.entries(extra).filter(([, v]) => v.trim())) });
+    } catch (e) { setError(mensajeAgenda(e)); return; }
+    emitirEvento("agenda_alta", "central", { tipo, nombre: nombre.trim(), de: yo });
+    setError(""); setAlta(false); setNombre(""); setContacto(""); setExtra({}); setVersion(v => v + 1);
   };
 
   return (
@@ -96,7 +94,9 @@ function SubAgenda({ tipo, rol, yo }: { tipo: TipoAgenda; rol: RolInterno; yo: s
         )}
       </div>
 
-      {lista.length === 0 && (
+      {error && <p className="text-red-400 text-sm">{error}</p>}
+      {cargando && <p className="text-neutral-500 text-sm">Cargando…</p>}
+      {!cargando && lista.length === 0 && (
         <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-8 text-center">
           <div className="w-14 h-14 rounded-2xl bg-orange-600/10 border border-orange-600/30 flex items-center justify-center mx-auto mb-3">
             <BookUser className="w-7 h-7 text-orange-400" />
@@ -157,8 +157,9 @@ function SubAgenda({ tipo, rol, yo }: { tipo: TipoAgenda; rol: RolInterno; yo: s
           <div className="w-[420px] max-w-[92vw] max-h-[86vh] overflow-y-auto bg-neutral-900 border border-neutral-700 rounded-2xl shadow-2xl p-5 space-y-3" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <p className="text-white font-bold">Agregar a {NOMBRE_AGENDA[tipo]}</p>
-              <button onClick={() => setAlta(false)} className="active:scale-95 transition"><X className="w-4 h-4 text-neutral-500" /></button>
+              <button onClick={() => { setAlta(false); setError(""); }} className="active:scale-95 transition"><X className="w-4 h-4 text-neutral-500" /></button>
             </div>
+            {error && <p className="text-red-400 text-xs">{error}</p>}
             <input value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Nombre / razón social *"
               className="w-full h-11 rounded-xl bg-neutral-800 border border-neutral-700 px-3 text-sm text-white focus:outline-none focus:border-orange-600" />
             <input value={contacto} onChange={e => setContacto(e.target.value)} placeholder="Teléfono de contacto *"
