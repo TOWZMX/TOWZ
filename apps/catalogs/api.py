@@ -8,7 +8,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
-from rest_framework.permissions import SAFE_METHODS, BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -17,7 +17,8 @@ from apps.audit.service import registrar
 from apps.core.validators import clabe_validator, rfc_validator
 
 from .models import (
-    CAMPOS_AGENDA, ConfiguracionGlobal, DiaFestivo, EntradaAgenda, TipoAgenda, TipoVentana, UnidadTarifa, VentanaRecargo,
+    CAMPOS_AGENDA, ConfiguracionGlobal, DiaFestivo, EntradaAgenda, Segmento, TipoAgenda, TipoVentana, UnidadTarifa, VehiculoMaestro,
+    VentanaRecargo,
 )
 
 
@@ -355,6 +356,155 @@ class AgendaImportarView(APIView):
         EntradaAgenda.objects.bulk_create(nuevas)
         registrar(request.user, "central", "agenda_importacion", tipo=tipo, agregadas=len(nuevas), omitidas=omitidas, con_error=len(errores))
         return Response({"agregadas": len(nuevas), "omitidas": omitidas, "errores": errores})
+
+
+# ---------------------------------------------------------------- vehicle catalog
+def _vehiculo_json(v):
+    a = v.anios_disponibles or []
+    return {"id": str(v.pk), "segmento": v.segmento, "marca": v.marca, "modelo": v.modelo, "categoria": v.categoria,
+            "desde": min(a) if a else None, "hasta": max(a) if a else None, "anios": a, "rodaje": v.rodaje,
+            "peso_ton": str(v.peso_ton) if v.peso_ton is not None else None, "activo": v.activo}
+
+
+class VehiculosView(APIView):
+    """The vehicle catalog the apps fill the evidence form from. Any signed-in user reads it.
+
+    `?segmento=civil|industrial`, `?marca=`, `?q=` (brand or model). Staff may add `?todos=1` to include deactivated rows."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses={200: None})
+    def get(self, request):
+        qs = VehiculoMaestro.objects.order_by("marca", "modelo", "categoria")
+        if not (request.query_params.get("todos") == "1" and EsStaff().has_permission(request, self)):
+            qs = qs.filter(activo=True)
+        seg = request.query_params.get("segmento", "").strip()
+        if seg:
+            if seg not in Segmento.values:
+                return Response({"codigo": "segmento_invalido"}, status=400)
+            qs = qs.filter(segmento=seg)
+        marca = request.query_params.get("marca", "").strip()
+        if marca:
+            qs = qs.filter(marca__iexact=marca)
+        q = request.query_params.get("q", "").strip()
+        if q:
+            from django.db.models import Q
+            qs = qs.filter(Q(marca__icontains=q) | Q(modelo__icontains=q))
+        return Response([_vehiculo_json(v) for v in qs])
+
+
+class VehiculoEntradaSerializer(serializers.Serializer):
+    segmento = serializers.ChoiceField(choices=Segmento.choices)
+    marca = serializers.CharField(max_length=60)
+    modelo = serializers.CharField(max_length=80)
+    categoria = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
+    desde = serializers.IntegerField(required=False, allow_null=True, min_value=1900, max_value=2100)
+    hasta = serializers.IntegerField(required=False, allow_null=True, min_value=1900, max_value=2100)
+    rodaje = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
+    peso_ton = serializers.DecimalField(max_digits=6, decimal_places=2, required=False, allow_null=True, min_value=Decimal("0"))
+
+    def validate(self, d):
+        d["marca"], d["modelo"], d["categoria"] = d["marca"].strip(), d["modelo"].strip(), d.get("categoria", "").strip()
+        if not d["marca"] or not d["modelo"]:
+            raise serializers.ValidationError("marca_y_modelo_obligatorios")
+        desde, hasta = d.pop("desde", None), d.pop("hasta", None)
+        if desde and not hasta:
+            hasta = desde
+        if hasta and not desde:
+            desde = hasta
+        if desde and desde > hasta:
+            raise serializers.ValidationError("rango_de_anios_invalido")
+        d["anios_disponibles"] = list(range(desde, hasta + 1)) if desde else []
+        return d
+
+
+def _clave(d):
+    return (d["segmento"], d["marca"].lower(), d["modelo"].lower(), d["categoria"].lower())
+
+
+class VehiculosAdminView(APIView):
+    """POST adds one vehicle (admin or superuser)."""
+
+    permission_classes = [EsAdminOSuperior]
+
+    @extend_schema(request=VehiculoEntradaSerializer, responses={201: None})
+    def post(self, request):
+        s = VehiculoEntradaSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        if any(_clave({"segmento": a, "marca": b, "modelo": c, "categoria": e}) == _clave(d)
+               for a, b, c, e in VehiculoMaestro.objects.filter(segmento=d["segmento"]).values_list("segmento", "marca", "modelo", "categoria")):
+            return Response({"codigo": "vehiculo_ya_existe"}, status=409)
+        v = VehiculoMaestro.objects.create(**d)
+        registrar(request.user, "central", "vehiculo_agregado", segmento=v.segmento, marca=v.marca, modelo=v.modelo)
+        return Response(_vehiculo_json(v), status=201)
+
+
+class VehiculoDetalleView(APIView):
+    """PATCH changes or deactivates one vehicle. Rows are never deleted; `activo: false` hides them from the apps."""
+
+    permission_classes = [EsAdminOSuperior]
+    CAMBIABLES = ("marca", "modelo", "categoria", "rodaje", "peso_ton", "activo")
+
+    @extend_schema(request=None, responses={200: None})
+    def patch(self, request, pk):
+        v = VehiculoMaestro.objects.filter(pk=pk).first()
+        if not v:
+            return Response({"codigo": "no_encontrado"}, status=404)
+        d = request.data if isinstance(request.data, dict) else {}
+        if "activo" in d and not isinstance(d["activo"], bool):
+            return Response({"codigo": "activo_invalido"}, status=400)
+        cambios = {}
+        for campo in self.CAMBIABLES:
+            if campo in d:
+                cambios[campo] = d[campo]
+        for campo in ("marca", "modelo"):
+            if campo in cambios and not str(cambios[campo]).strip():
+                return Response({"codigo": "marca_y_modelo_obligatorios"}, status=400)
+        if "peso_ton" in cambios and cambios["peso_ton"] in ("", None):
+            cambios["peso_ton"] = None
+        try:
+            for campo, valor in cambios.items():
+                setattr(v, campo, valor.strip() if isinstance(valor, str) else valor)
+            v.full_clean(exclude=["anios_disponibles"])  # industrial rows have no years
+            v.save()
+        except DjangoValidationError:
+            return Response({"codigo": "datos_invalidos"}, status=400)
+        registrar(request.user, "central", "vehiculo_modificado", id=str(v.pk), campos=sorted(cambios))
+        return Response(_vehiculo_json(v))
+
+
+class VehiculosImportarView(APIView):
+    """Bulk add: body `{"filas": [{segmento, marca, modelo, categoria, desde, hasta, rodaje, peso_ton}, ...]}`.
+    Vehicles that already exist are skipped; bad rows are reported and the rest are saved."""
+
+    permission_classes = [EsAdminOSuperior]
+    MAX_FILAS = 3000
+
+    @extend_schema(request=None, responses={200: None})
+    def post(self, request):
+        filas = request.data.get("filas") if isinstance(request.data, dict) else None
+        if not isinstance(filas, list) or not filas:
+            return Response({"codigo": "sin_filas"}, status=400)
+        if len(filas) > self.MAX_FILAS:
+            return Response({"codigo": "demasiadas_filas", "maximo": self.MAX_FILAS}, status=400)
+        existentes = {_clave({"segmento": a, "marca": b, "modelo": c, "categoria": e})
+                      for a, b, c, e in VehiculoMaestro.objects.values_list("segmento", "marca", "modelo", "categoria")}
+        nuevos, omitidos, errores = [], 0, []
+        for i, fila in enumerate(filas, start=1):
+            s = VehiculoEntradaSerializer(data=fila if isinstance(fila, dict) else {})
+            if not s.is_valid():
+                errores.append({"fila": i, "codigo": "fila_invalida"})
+                continue
+            d = s.validated_data
+            if _clave(d) in existentes:
+                omitidos += 1
+                continue
+            existentes.add(_clave(d))
+            nuevos.append(VehiculoMaestro(**d))
+        VehiculoMaestro.objects.bulk_create(nuevos, batch_size=500)
+        registrar(request.user, "central", "vehiculos_importacion", agregados=len(nuevos), omitidos=omitidos, con_error=len(errores))
+        return Response({"agregados": len(nuevos), "omitidos": omitidos, "errores": errores})
 
 
 # ---------------------------------------------------------------- audit trail

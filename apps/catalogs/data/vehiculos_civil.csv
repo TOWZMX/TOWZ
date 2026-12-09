@@ -1,0 +1,872 @@
+Marca,Modelo,Tipo de Vehículo,Rango de Años
+Datsun,Sedán 160J,Auto,1981 – 1984
+Datsun,Guayín 160J,Auto,1981 – 1984
+Datsun,Samurai,Auto,1981 – 1984
+Datsun,Pick Up 720,Pickup Ligera / Recreativa,1981 – 1984
+Nissan,Tsuru I (B11),Auto,1984 – 1987
+Nissan,Ninja Turbo,Deportivo / Exótico,1985 – 1987
+Nissan,Tsuru II (B12),Auto,1988 – 1991
+Nissan,Hikari Turbo,Deportivo / Exótico,1988 – 1992
+Nissan,Tsuru III (B13),Auto,1992 – 2017
+Nissan,Tsubame,Auto,1992 – 2004
+Nissan,Sentra,Auto,1995 – 2026
+Nissan,Tiida Sedán,Auto,2006 – 2018
+Nissan,Tiida Hatchback,Auto,2007 – 2014
+Nissan,Platina,Auto,2002 – 2010
+Nissan,Micra,Auto,2005 – 2008
+Nissan,March,Auto,2011 – 2026
+Nissan,Versa,Auto,2012 – 2026
+Nissan,Note,Auto,2014 – 2019
+Nissan,V-Drive,Auto,2020 – 2026
+Nissan,Lucino,Auto,1996 – 2000
+Nissan,Altima,Auto,1993 – 2024
+Nissan,Maxima,Auto,1989 – 2023
+Nissan,Leaf,Auto,2014 – 2025
+Nissan,240SX,Deportivo / Exótico,1990 – 1998
+Nissan,300ZX,Deportivo / Exótico,1984 – 1996
+Nissan,350Z,Deportivo / Exótico,2003 – 2009
+Nissan,370Z,Deportivo / Exótico,2009 – 2020
+Nissan,Nissan Z,Deportivo / Exótico,2023 – 2026
+Nissan,GT-R,Deportivo / Exótico,2014 – 2022
+Nissan,Kicks,Camioneta / SUV,2017 – 2026
+Nissan,Juke,Camioneta / SUV,2012 – 2019
+Nissan,Rogue,Camioneta / SUV,2008 – 2014
+Nissan,X-Trail,Camioneta / SUV,2002 – 2026
+Nissan,Murano,Camioneta / SUV,2003 – 2020
+Nissan,Pathfinder,Camioneta / SUV,1987 – 2026
+Nissan,Armada,Camioneta / SUV,2004 – 2026
+Nissan,Quest,Camioneta / SUV,1993 – 2015
+Nissan,Pick Up D21,Pickup Ligera / Recreativa,1985 – 2008
+Nissan,NP300 Doble Cabina,Pickup Ligera / Recreativa,2008 – 2026
+Nissan,Frontier,Pickup Ligera / Recreativa,1998 – 2026
+Nissan,Titan,Pickup Ligera / Recreativa,2004 – 2015
+Nissan,D21 Chasis Cabina,Comercial / Chasis / Van,1985 – 2008
+Nissan,D21 Estaquitas,Comercial / Chasis / Van,1985 – 2008
+Nissan,NP300 Chasis Cabina,Comercial / Chasis / Van,2008 – 2026
+Nissan,NP300 Estaquitas,Comercial / Chasis / Van,2008 – 2026
+Nissan,Ichi Van,Comercial / Chasis / Van,1987 – 1994
+Nissan,Urvan,Comercial / Chasis / Van,2000 – 2026
+Nissan,NV200,Comercial / Chasis / Van,2013 – 2020
+Nissan,NV2500,Comercial / Chasis / Van,2012 – 2021
+Volkswagen,"Sedán (""Vocho"")",Auto,1981 – 2004
+Volkswagen,Brasilia,Auto,1981 – 1982
+Volkswagen,Safari,Auto,1981 – 1982
+Volkswagen,Caribe,Auto,1981 – 1987
+Volkswagen,Caribe GT,Deportivo / Exótico,1984 – 1986
+Volkswagen,Atlantic,Auto,1981 – 1987
+Volkswagen,Corsar Sedán,Auto,1984 – 1988
+Volkswagen,Corsar Variant,Auto,1985 – 1988
+Volkswagen,Golf,Auto,1987 – 2026
+Volkswagen,Golf GTI,Deportivo / Exótico,1988 – 2026
+Volkswagen,Golf R,Deportivo / Exótico,2012 – 2026
+Volkswagen,Jetta,Auto,1987 – 2026
+Volkswagen,Jetta GLI,Deportivo / Exótico,1990 – 2026
+Volkswagen,Pointer,Auto,1998 – 2010
+Volkswagen,Pointer Station Wagon,Auto,1999 – 2006
+Volkswagen,Derby,Auto,1995 – 2009
+Volkswagen,Lupo,Auto,2004 – 2009
+Volkswagen,Fox,Auto,2005 – 2009
+Volkswagen,Gol,Auto,2009 – 2022
+Volkswagen,Polo,Auto,2003 – 2026
+Volkswagen,Vento,Auto,2014 – 2022
+Volkswagen,Virtus,Auto,2020 – 2026
+Volkswagen,Bora,Auto,2005 – 2010
+Volkswagen,Bora GLI,Deportivo / Exótico,2006 – 2010
+Volkswagen,Passat,Auto,1998 – 2020
+Volkswagen,Passat CC,Auto,2009 – 2017
+Volkswagen,Arteon,Auto,2020 – 2023
+Volkswagen,New Beetle,Auto,1998 – 2011
+Volkswagen,The Beetle,Auto,2012 – 2019
+Volkswagen,CrossFox,Camioneta / SUV,2006 – 2017
+Volkswagen,Nivus,Camioneta / SUV,2022 – 2026
+Volkswagen,T-Cross,Camioneta / SUV,2020 – 2026
+Volkswagen,Taos,Camioneta / SUV,2021 – 2026
+Volkswagen,Tiguan,Camioneta / SUV,2008 – 2026
+Volkswagen,Teramont,Camioneta / SUV,2019 – 2026
+Volkswagen,Cross Sport,Camioneta / SUV,2020 – 2026
+Volkswagen,Touareg,Camioneta / SUV,2003 – 2018
+Volkswagen,ID.4,Camioneta / SUV,2024 – 2026
+Volkswagen,Pointer Pick Up,Pickup Ligera / Recreativa,1999 – 2010
+Volkswagen,Saveiro,Pickup Ligera / Recreativa,2010 – 2026
+Volkswagen,Amarok,Pickup Ligera / Recreativa,2010 – 2026
+Volkswagen,Combi,Comercial / Chasis / Van,1981 – 2001
+Volkswagen,Caravelle,Comercial / Chasis / Van,1990 – 2003
+Volkswagen,Eurovan,Comercial / Chasis / Van,1999 – 2008
+Volkswagen,Caddy,Comercial / Chasis / Van,2014 – 2026
+Volkswagen,Transporter,Comercial / Chasis / Van,2008 – 2026
+Volkswagen,Crafter,Comercial / Chasis / Van,2008 – 2026
+Chevrolet,Celebrity,Auto,1982 – 1990
+Chevrolet,Century,Auto,1984 – 1996
+Chevrolet,Citation,Auto,1981 – 1985
+Chevrolet,Monte Carlo,Auto,1981 – 1988
+Chevrolet,Caprice,Auto,1981 – 1985
+Chevrolet,Impala,Auto,1994 – 2006
+Chevrolet,Cavalier,Auto,1990 – 2024
+Chevrolet,Corsica,Auto,1988 – 1996
+Chevrolet,Beretta,Auto,1988 – 1996
+Chevrolet,Malibu,Auto,1997 – 2024
+Chevrolet,Chevy Pop,Auto,1994 – 2012
+Chevrolet,Chevy Joy,Auto,1994 – 2012
+Chevrolet,Chevy Monza,Auto,1996 – 2012
+Chevrolet,Corsa,Auto,2002 – 2008
+Chevrolet,Astra,Auto,2000 – 2008
+Chevrolet,Vectra,Auto,2003 – 2008
+Chevrolet,Meriva,Auto,2004 – 2008
+Chevrolet,Zafira,Auto,2002 – 2006
+Chevrolet,Matiz,Auto,2004 – 2015
+Chevrolet,Spark,Auto,2011 – 2022
+Chevrolet,Beat,Auto,2018 – 2021
+Chevrolet,Aveo,Auto,2008 – 2026
+Chevrolet,Sonic,Auto,2012 – 2017
+Chevrolet,Cruze,Auto,2010 – 2019
+Chevrolet,Onix,Auto,2020 – 2026
+Chevrolet,Optra,Auto,2006 – 2010
+Chevrolet,Epica,Auto,2008 – 2010
+Chevrolet,Camaro Coupé,Deportivo / Exótico,1982 – 2024
+Chevrolet,Camaro Convertible,Deportivo / Exótico,1987 – 2024
+Chevrolet,Corvette Stingray,Deportivo / Exótico,1984 – 2026
+Chevrolet,Corvette Z06,Deportivo / Exótico,2001 – 2026
+Chevrolet,Corvette ZR1,Deportivo / Exótico,1990 – 2026
+Chevrolet,Tracker,Camioneta / SUV,1998 – 2026
+Chevrolet,Trax,Camioneta / SUV,2013 – 2026
+Chevrolet,Groove,Camioneta / SUV,2022 – 2026
+Chevrolet,Captiva Sport,Camioneta / SUV,2008 – 2015
+Chevrolet,Captiva,Camioneta / SUV,2021 – 2026
+Chevrolet,Equinox,Camioneta / SUV,2005 – 2026
+Chevrolet,Blazer,Camioneta / SUV,1983 – 2026
+Chevrolet,Trailblazer,Camioneta / SUV,2002 – 2009
+Chevrolet,Traverse,Camioneta / SUV,2009 – 2026
+Chevrolet,Tahoe,Camioneta / SUV,1995 – 2026
+Chevrolet,Suburban,Camioneta / SUV,1981 – 2026
+Chevrolet,Astro,Camioneta / SUV,1985 – 2005
+Chevrolet,Venture,Camioneta / SUV,1997 – 2004
+Chevrolet,Uplander,Camioneta / SUV,2005 – 2009
+Chevrolet,Bolt EV,Camioneta / SUV,2017 – 2023
+Chevrolet,Bolt EUV,Camioneta / SUV,2022 – 2024
+Chevrolet,Equinox EV,Camioneta / SUV,2024 – 2026
+Chevrolet,Blazer EV,Camioneta / SUV,2024 – 2026
+Chevrolet,Chevy Pick Up,Pickup Ligera / Recreativa,1999 – 2004
+Chevrolet,Tornado,Pickup Ligera / Recreativa,2004 – 2021
+Chevrolet,Montana,Pickup Ligera / Recreativa,2023 – 2026
+Chevrolet,S10,Pickup Ligera / Recreativa,1982 – 2026
+Chevrolet,Colorado,Pickup Ligera / Recreativa,2004 – 2026
+Chevrolet,Silverado 1500,Pickup Ligera / Recreativa,1992 – 2026
+Chevrolet,Cheyenne,Pickup Ligera / Recreativa,1981 – 2026
+Chevrolet,Avalanche,Pickup Ligera / Recreativa,2002 – 2013
+Chevrolet,C10 Custom,Comercial / Chasis / Van,1981 – 1991
+Chevrolet,C20 Custom,Comercial / Chasis / Van,1981 – 1991
+Chevrolet,Silverado 2500 HD,Comercial / Chasis / Van,1992 – 2026
+Chevrolet,Silverado 3500 HD,Comercial / Chasis / Van,1992 – 2026
+Chevrolet,Tornado Van,Comercial / Chasis / Van,2022 – 2026
+Chevrolet,Chevy Van G20 / G30,Comercial / Chasis / Van,1981 – 1996
+Chevrolet,Express Van,Comercial / Chasis / Van,1996 – 2026
+Pontiac,Sunfire,Auto,1995 – 2005
+Pontiac,Grand Am,Auto,1995 – 2005
+Pontiac,Grand Prix,Auto,1997 – 2008
+Pontiac,Bonneville,Auto,1995 – 2005
+Pontiac,G5,Auto,2007 – 2010
+Pontiac,G6,Auto,2005 – 2010
+Pontiac,G3,Auto,2008 – 2010
+Pontiac,Firebird / Trans Am,Deportivo / Exótico,1982 – 2002
+Pontiac,Solstice,Deportivo / Exótico,2006 – 2009
+Pontiac,Trans Sport,Camioneta / SUV,1997 – 1999
+Pontiac,Montana,Camioneta / SUV,1999 – 2009
+Pontiac,Torrent,Camioneta / SUV,2006 – 2009
+GMC,Jimmy,Camioneta / SUV,1983 – 2001
+GMC,Envoy,Camioneta / SUV,1998 – 2009
+GMC,Terrain,Camioneta / SUV,2010 – 2026
+GMC,Acadia,Camioneta / SUV,2007 – 2026
+GMC,Yukon,Camioneta / SUV,1992 – 2026
+GMC,Yukon XL,Camioneta / SUV,2000 – 2026
+GMC,Canyon,Pickup Ligera / Recreativa,2004 – 2026
+GMC,Sierra 1500,Pickup Ligera / Recreativa,1988 – 2026
+GMC,Hummer EV Pickup,Pickup Ligera / Recreativa,2023 – 2026
+GMC,Hummer EV SUV,Camioneta / SUV,2024 – 2026
+GMC,Sierra 2500 HD,Comercial / Chasis / Van,2001 – 2026
+GMC,Sierra 3500 HD,Comercial / Chasis / Van,2001 – 2026
+GMC,Safari,Comercial / Chasis / Van,1985 – 2005
+GMC,Savana,Comercial / Chasis / Van,1996 – 2024
+Cadillac,DeVille,Auto,1981 – 2005
+Cadillac,DTS,Auto,2006 – 2011
+Cadillac,Fleetwood,Auto,1981 – 1996
+Cadillac,Brougham,Auto,1987 – 1992
+Cadillac,Seville,Auto,1981 – 2004
+Cadillac,STS,Auto,2005 – 2011
+Cadillac,Catera,Auto,1997 – 2001
+Cadillac,CTS,Auto,2003 – 2019
+Cadillac,ATS,Auto,2013 – 2019
+Cadillac,CT4,Auto,2020 – 2026
+Cadillac,CT5,Auto,2020 – 2026
+Cadillac,CT4-V Blackwing,Deportivo / Exótico,2022 – 2026
+Cadillac,CT5-V Blackwing,Deportivo / Exótico,2022 – 2026
+Cadillac,XLR,Deportivo / Exótico,2004 – 2009
+Cadillac,SRX,Camioneta / SUV,2004 – 2016
+Cadillac,XT4,Camioneta / SUV,2019 – 2026
+Cadillac,XT5,Camioneta / SUV,2017 – 2026
+Cadillac,XT6,Camioneta / SUV,2020 – 2026
+Cadillac,Escalade,Camioneta / SUV,1999 – 2026
+Cadillac,Escalade ESV,Camioneta / SUV,2003 – 2026
+Cadillac,Escalade-V,Camioneta / SUV,2023 – 2026
+Cadillac,Lyriq,Camioneta / SUV,2023 – 2026
+Ford,Corcel,Auto,1981 – 1984
+Ford,Topaz,Auto,1984 – 1994
+Ford,Ghia,Auto,1991 – 1994
+Ford,Grand Marquis,Auto,1982 – 2004
+Ford,Crown Victoria,Auto,1992 – 2004
+Ford,Cougar,Auto,1981 – 1997
+Ford,Thunderbird,Auto,1984 – 2005
+Ford,Taurus,Auto,1986 – 2006
+Ford,Contour,Auto,1995 – 2000
+Ford,Escort,Auto,1991 – 2002
+Ford,Ka,Auto,2001 – 2008
+Ford,Fiesta,Auto,1998 – 2019
+Ford,Fiesta ST,Deportivo / Exótico,2014 – 2019
+Ford,Ikon,Auto,2001 – 2015
+Ford,Figo,Auto,2016 – 2021
+Ford,Focus,Auto,2000 – 2018
+Ford,Focus ST,Deportivo / Exótico,2007 – 2018
+Ford,Focus RS,Deportivo / Exótico,2016 – 2018
+Ford,Fusion,Auto,2006 – 2020
+Ford,Mustang V6 / EcoBoost,Deportivo / Exótico,1981 – 2026
+Ford,Mustang GT V8,Deportivo / Exótico,1981 – 2026
+Ford,Mustang SVT Cobra,Deportivo / Exótico,1993 – 2004
+Ford,Mustang Shelby GT500,Deportivo / Exótico,2007 – 2022
+Ford,Mustang Shelby GT350,Deportivo / Exótico,2016 – 2020
+Ford,Mustang Dark Horse,Deportivo / Exótico,2024 – 2026
+Ford,Ford GT,Deportivo / Exótico,2005 – 2022
+Ford,EcoSport,Camioneta / SUV,2004 – 2021
+Ford,Territory,Camioneta / SUV,2023 – 2026
+Ford,Escape,Camioneta / SUV,2001 – 2026
+Ford,Edge,Camioneta / SUV,2007 – 2024
+Ford,Explorer,Camioneta / SUV,1991 – 2026
+Ford,Expedition,Camioneta / SUV,1997 – 2026
+Ford,Excursion,Camioneta / SUV,2000 – 2005
+Ford,Bronco,Camioneta / SUV,1981 – 2026
+Ford,Bronco Sport,Camioneta / SUV,2021 – 2026
+Ford,Bronco Raptor,Camioneta / SUV,2022 – 2026
+Ford,Mustang Mach-E,Camioneta / SUV,2021 – 2026
+Ford,Aerostar,Camioneta / SUV,1986 – 1997
+Ford,Windstar,Camioneta / SUV,1995 – 2003
+Ford,Freestar,Camioneta / SUV,2004 – 2007
+Ford,Courier,Pickup Ligera / Recreativa,2001 – 2012
+Ford,Maverick,Pickup Ligera / Recreativa,2022 – 2026
+Ford,Ranger,Pickup Ligera / Recreativa,1983 – 2026
+Ford,Ranger Raptor,Pickup Ligera / Recreativa,2021 – 2026
+Ford,Explorer Sport Trac,Pickup Ligera / Recreativa,2001 – 2010
+Ford,F-100 Nacional,Pickup Ligera / Recreativa,1981 – 1991
+Ford,F-150,Pickup Ligera / Recreativa,1981 – 2026
+Ford,F-150 Lobo,Pickup Ligera / Recreativa,1997 – 2026
+Ford,Lobo Raptor,Pickup Ligera / Recreativa,2010 – 2026
+Ford,SVT F-150 Lightning,Pickup Ligera / Recreativa,1993 – 2004
+Ford,F-150 Lightning EV,Pickup Ligera / Recreativa,2022 – 2026
+Ford,F-200 / F-250 Super Duty,Comercial / Chasis / Van,1981 – 2026
+Ford,F-350 Super Duty,Comercial / Chasis / Van,1981 – 2026
+Ford,F-450 Super Duty,Comercial / Chasis / Van,1999 – 2026
+Ford,F-550 Super Duty,Comercial / Chasis / Van,1999 – 2026
+Ford,Econoline E-150,Comercial / Chasis / Van,1981 – 2014
+Ford,Econoline E-250,Comercial / Chasis / Van,1981 – 2014
+Ford,Econoline E-350,Comercial / Chasis / Van,1981 – 2014
+Ford,Transit Courier,Comercial / Chasis / Van,2021 – 2026
+Ford,Transit Custom,Comercial / Chasis / Van,2014 – 2026
+Ford,Transit Van / Chasis,Comercial / Chasis / Van,2007 – 2026
+Dodge,Dart K,Auto,1981 – 1989
+Dodge,Magnum 400,Auto,1981 – 1988
+Dodge,Phantom,Auto,1987 – 1994
+Dodge,Shadow,Auto,1989 – 1994
+Dodge,Spirit,Auto,1990 – 1995
+Dodge,Spirit R/T Turbo,Deportivo / Exótico,1991 – 1995
+Dodge,Stratus,Auto,1995 – 2006
+Dodge,Stratus R/T,Deportivo / Exótico,1996 – 2006
+Dodge,Intrepid,Auto,1993 – 2004
+Dodge,Neon,Auto,1995 – 2021
+Dodge,Neon SRT-4,Deportivo / Exótico,2003 – 2005
+Dodge,Attitude,Auto,2006 – 2026
+Dodge,Verna,Auto,2004 – 2006
+Dodge,i10,Auto,2011 – 2014
+Dodge,Avenger,Auto,2008 – 2014
+Dodge,Dart Moderno,Auto,2013 – 2016
+Dodge,Caliber,Auto,2007 – 2012
+Dodge,Caliber SRT-4,Deportivo / Exótico,2008 – 2009
+Dodge,Charger SXT,Auto,2006 – 2023
+Dodge,Charger R/T,Deportivo / Exótico,2006 – 2023
+Dodge,Charger SRT8,Deportivo / Exótico,2006 – 2014
+Dodge,Charger Hellcat,Deportivo / Exótico,2015 – 2023
+Dodge,Charger Daytona EV,Deportivo / Exótico,2025 – 2026
+Dodge,Challenger SXT,Auto,2008 – 2023
+Dodge,Challenger R/T,Deportivo / Exótico,2008 – 2023
+Dodge,Challenger SRT,Deportivo / Exótico,2008 – 2023
+Dodge,Challenger Hellcat,Deportivo / Exótico,2015 – 2023
+Dodge,Challenger Demon,Deportivo / Exótico,2018 – 2023
+Dodge,Viper RT/10,Deportivo / Exótico,1992 – 2002
+Dodge,Viper GTS,Deportivo / Exótico,1996 – 2002
+Dodge,Viper SRT-10,Deportivo / Exótico,2003 – 2010
+Dodge,Viper ACR,Deportivo / Exótico,2008 – 2017
+Dodge,Caravan,Camioneta / SUV,1984 – 2007
+Dodge,Grand Caravan,Camioneta / SUV,1987 – 2020
+Dodge,Journey,Camioneta / SUV,2009 – 2026
+Dodge,Nitro,Camioneta / SUV,2007 – 2012
+Dodge,Durango,Camioneta / SUV,1998 – 2026
+Dodge,Durango SRT,Camioneta / SUV,2018 – 2026
+Dodge,Durango Hellcat,Camioneta / SUV,2021 – 2026
+Chrysler,LeBaron,Auto,1982 – 1995
+Chrysler,New Yorker,Auto,1983 – 1996
+Chrysler,Cirrus,Auto,1995 – 2006
+Chrysler,Sebring,Auto,1996 – 2010
+Chrysler,Concorde,Auto,1993 – 2004
+Chrysler,LHS,Auto,1994 – 2001
+Chrysler,300M,Auto,1999 – 2004
+Chrysler,300,Auto,2005 – 2023
+Chrysler,300C,Auto,2005 – 2023
+Chrysler,PT Cruiser,Auto,2001 – 2010
+Chrysler,Crossfire Coupé,Deportivo / Exótico,2004 – 2008
+Chrysler,Crossfire Roadster,Deportivo / Exótico,2005 – 2008
+Chrysler,Town & Country,Camioneta / SUV,1990 – 2016
+Chrysler,Pacifica Crossover,Camioneta / SUV,2004 – 2008
+Chrysler,Pacifica Minivan,Camioneta / SUV,2017 – 2026
+Chrysler,Voyager,Camioneta / SUV,2020 – 2024
+RAM,RAMcharger,Camioneta / SUV,1981 – 2001
+RAM,D100,Pickup Ligera / Recreativa,1981 – 1989
+RAM,D150,Pickup Ligera / Recreativa,1981 – 1993
+RAM,Dakota,Pickup Ligera / Recreativa,1987 – 2011
+RAM,RAM 700,Pickup Ligera / Recreativa,2015 – 2026
+RAM,RAM 1000,Pickup Ligera / Recreativa,2019 – 2024
+RAM,RAM 1200,Pickup Ligera / Recreativa,2024 – 2026
+RAM,RAM 1500,Pickup Ligera / Recreativa,1994 – 2026
+RAM,RAM 1500 SRT-10,Pickup Ligera / Recreativa,2004 – 2006
+RAM,RAM 1500 TRX,Pickup Ligera / Recreativa,2021 – 2024
+RAM,RAM 1500 RHO,Pickup Ligera / Recreativa,2025 – 2026
+RAM,D250,Comercial / Chasis / Van,1981 – 1993
+RAM,RAM 2500 Heavy Duty,Comercial / Chasis / Van,1994 – 2026
+RAM,RAM 3500,Comercial / Chasis / Van,1994 – 2026
+RAM,RAM 4000 Chasis Cabina,Comercial / Chasis / Van,1994 – 2026
+RAM,RAM Promaster Rapid,Comercial / Chasis / Van,2017 – 2024
+RAM,RAM Promaster Van,Comercial / Chasis / Van,2014 – 2026
+Jeep,CJ-5,Camioneta / SUV,1981 – 1983
+Jeep,CJ-7,Camioneta / SUV,1981 – 1986
+Jeep,Wagoneer Clásica,Camioneta / SUV,1981 – 1991
+Jeep,Grand Wagoneer Clásica,Camioneta / SUV,1984 – 1991
+Jeep,Wrangler YJ,Camioneta / SUV,1987 – 1995
+Jeep,Wrangler TJ,Camioneta / SUV,1997 – 2006
+Jeep,Wrangler JK,Camioneta / SUV,2007 – 2018
+Jeep,Wrangler JL,Camioneta / SUV,2018 – 2026
+Jeep,Wrangler 4xe,Camioneta / SUV,2021 – 2026
+Jeep,Wrangler Rubicon 392,Camioneta / SUV,2021 – 2024
+Jeep,Gladiator,Pickup Ligera / Recreativa,2020 – 2026
+Jeep,Cherokee XJ,Camioneta / SUV,1984 – 2001
+Jeep,Cherokee Liberty KJ,Camioneta / SUV,2002 – 2007
+Jeep,Cherokee Liberty KK,Camioneta / SUV,2008 – 2013
+Jeep,Cherokee KL,Camioneta / SUV,2014 – 2023
+Jeep,Grand Cherokee ZJ,Camioneta / SUV,1993 – 1998
+Jeep,Grand Cherokee WJ,Camioneta / SUV,1999 – 2004
+Jeep,Grand Cherokee WK,Camioneta / SUV,2005 – 2010
+Jeep,Grand Cherokee WK2,Camioneta / SUV,2011 – 2021
+Jeep,Grand Cherokee WL,Camioneta / SUV,2022 – 2026
+Jeep,Grand Cherokee L,Camioneta / SUV,2021 – 2026
+Jeep,Grand Cherokee SRT8,Camioneta / SUV,2006 – 2021
+Jeep,Grand Cherokee Trackhawk,Camioneta / SUV,2018 – 2021
+Jeep,Commander,Camioneta / SUV,2006 – 2010
+Jeep,Patriot,Camioneta / SUV,2007 – 2017
+Jeep,Compass,Camioneta / SUV,2007 – 2026
+Jeep,Renegade,Camioneta / SUV,2015 – 2026
+Jeep,Wagoneer Moderna,Camioneta / SUV,2022 – 2026
+Jeep,Grand Wagoneer Moderna,Camioneta / SUV,2022 – 2026
+VAM,Lerma,Auto,1981 – 1983
+VAM,American,Auto,1981 – 1983
+VAM,Gremlin,Auto,1981 – 1983
+VAM,Rally AMX,Deportivo / Exótico,1981 – 1983
+Renault,"R5 (""Zapatito"")",Auto,1981 – 1984
+Renault,R18 Sedán,Auto,1981 – 1986
+Renault,R18 Guayín,Auto,1981 – 1986
+Renault,Alliance,Auto,1984 – 1986
+Renault,Encore,Auto,1984 – 1986
+Renault,Clio,Auto,2001 – 2010
+Renault,Clio Sport 2.0,Deportivo / Exótico,2002 – 2006
+Renault,Megane,Auto,2001 – 2010
+Renault,Megane II RS,Deportivo / Exótico,2004 – 2009
+Renault,Scenic,Camioneta / SUV,2001 – 2009
+Renault,Laguna,Auto,2003 – 2007
+Renault,Sandero,Auto,2010 – 2023
+Renault,Sandero R.S.,Deportivo / Exótico,2016 – 2021
+Renault,Stepway,Auto,2010 – 2024
+Renault,Logan,Auto,2015 – 2021
+Renault,Scala,Auto,2010 – 2013
+Renault,Fluence,Auto,2011 – 2017
+Renault,Safrane,Auto,2009 – 2015
+Renault,Kwid,Auto,2019 – 2026
+Renault,Kwid E-Tech,Auto,2024 – 2026
+Renault,Kardian,Camioneta / SUV,2024 – 2026
+Renault,Duster,Camioneta / SUV,2012 – 2026
+Renault,Captur,Camioneta / SUV,2017 – 2023
+Renault,Koleos,Camioneta / SUV,2009 – 2024
+Renault,Oroch,Pickup Ligera / Recreativa,2018 – 2026
+Renault,Alaskan,Pickup Ligera / Recreativa,2021 – 2024
+Renault,Kangoo Express,Comercial / Chasis / Van,2004 – 2026
+Renault,Trafic,Comercial / Chasis / Van,2007 – 2026
+Renault,Master,Comercial / Chasis / Van,2008 – 2026
+Toyota,Corolla Sedán,Auto,2002 – 2026
+Toyota,Corolla Cross,Camioneta / SUV,2022 – 2026
+Toyota,GR Corolla,Deportivo / Exótico,2023 – 2026
+Toyota,Yaris Sedán,Auto,2006 – 2026
+Toyota,Yaris Hatchback,Auto,2004 – 2026
+Toyota,GR Yaris,Deportivo / Exótico,2021 – 2026
+Toyota,Prius,Auto,2010 – 2026
+Toyota,Prius C,Auto,2018 – 2021
+Toyota,Matrix,Auto,2003 – 2013
+Toyota,Camry,Auto,2002 – 2026
+Toyota,Avalon,Auto,2005 – 2015
+Toyota,Crown,Auto,2024 – 2026
+Toyota,Raize,Camioneta / SUV,2022 – 2026
+Toyota,Avanza,Camioneta / SUV,2007 – 2026
+Toyota,Rush,Camioneta / SUV,2018 – 2023
+Toyota,RAV4,Camioneta / SUV,2003 – 2026
+Toyota,Venza,Camioneta / SUV,2013 – 2016
+Toyota,Highlander,Camioneta / SUV,2003 – 2026
+Toyota,Grand Highlander,Camioneta / SUV,2024 – 2026
+Toyota,4Runner,Camioneta / SUV,2003 – 2024
+Toyota,Land Cruiser Prado,Camioneta / SUV,2024 – 2026
+Toyota,Land Cruiser,Camioneta / SUV,2000 – 2026
+Toyota,Sequoia,Camioneta / SUV,2003 – 2026
+Toyota,Sienna,Camioneta / SUV,2003 – 2026
+Toyota,Hilux Doble Cabina,Pickup Ligera / Recreativa,2004 – 2026
+Toyota,Tacoma,Pickup Ligera / Recreativa,2005 – 2026
+Toyota,Tundra,Pickup Ligera / Recreativa,2006 – 2026
+Toyota,Hilux Chasis Cabina,Comercial / Chasis / Van,2004 – 2026
+Toyota,Hiace,Comercial / Chasis / Van,2005 – 2026
+Toyota,GR86,Deportivo / Exótico,2023 – 2026
+Toyota,GR Supra,Deportivo / Exótico,2019 – 2026
+Honda,Fit,Auto,2006 – 2020
+Honda,City,Auto,2010 – 2026
+Honda,Civic Sedán,Auto,1996 – 2026
+Honda,Civic Coupé,Auto,1996 – 2020
+Honda,Civic Si,Deportivo / Exótico,2000 – 2020
+Honda,Civic Type R,Deportivo / Exótico,2017 – 2026
+Honda,Insight,Auto,2010 – 2022
+Honda,Accord Sedán,Auto,1996 – 2026
+Honda,Accord Coupé,Auto,1998 – 2017
+Honda,CR-Z,Auto,2013 – 2016
+Honda,BR-V,Camioneta / SUV,2018 – 2026
+Honda,HR-V,Camioneta / SUV,2016 – 2026
+Honda,CR-V,Camioneta / SUV,1997 – 2026
+Honda,Element,Camioneta / SUV,2003 – 2008
+Honda,Passport,Camioneta / SUV,2019 – 2026
+Honda,Pilot,Camioneta / SUV,2003 – 2026
+Honda,Odyssey,Camioneta / SUV,1999 – 2026
+Honda,Ridgeline,Pickup Ligera / Recreativa,2006 – 2026
+Honda,S2000,Deportivo / Exótico,2000 – 2009
+Mazda,Mazda2 Hatchback,Auto,2012 – 2026
+Mazda,Mazda2 Sedán,Auto,2018 – 2026
+Mazda,Mazda3 Sedán,Auto,2005 – 2026
+Mazda,Mazda3 Hatchback,Auto,2005 – 2026
+Mazda,Mazdaspeed3,Deportivo / Exótico,2007 – 2013
+Mazda,Mazda6,Auto,2005 – 2021
+Mazda,Mazdaspeed6,Deportivo / Exótico,2006 – 2007
+Mazda,MX-5 Miata,Deportivo / Exótico,2006 – 2026
+Mazda,MX-5 RF,Deportivo / Exótico,2017 – 2026
+Mazda,CX-3,Camioneta / SUV,2016 – 2024
+Mazda,CX-30,Camioneta / SUV,2020 – 2026
+Mazda,CX-5,Camioneta / SUV,2013 – 2026
+Mazda,CX-50,Camioneta / SUV,2023 – 2026
+Mazda,CX-7,Camioneta / SUV,2007 – 2012
+Mazda,CX-9,Camioneta / SUV,2007 – 2023
+Mazda,CX-70,Camioneta / SUV,2024 – 2026
+Mazda,CX-90,Camioneta / SUV,2023 – 2026
+Mazda,BT-50,Pickup Ligera / Recreativa,2024 – 2026
+Kia,Rio Sedán,Auto,2015 – 2023
+Kia,Rio Hatchback,Auto,2016 – 2023
+Kia,K3 Sedán,Auto,2024 – 2026
+Kia,K3 Cross,Auto,2024 – 2026
+Kia,Forte Sedán,Auto,2015 – 2024
+Kia,Forte Hatchback,Auto,2016 – 2024
+Kia,K4,Auto,2025 – 2026
+Kia,Optima,Auto,2016 – 2020
+Kia,K5,Auto,2024 – 2026
+Kia,Stinger GT,Deportivo / Exótico,2018 – 2023
+Kia,Soul,Camioneta / SUV,2015 – 2026
+Kia,Sonet,Camioneta / SUV,2024 – 2026
+Kia,Seltos,Camioneta / SUV,2020 – 2026
+Kia,Niro,Camioneta / SUV,2017 – 2026
+Kia,Sportage,Camioneta / SUV,2015 – 2026
+Kia,Sorento,Camioneta / SUV,2015 – 2026
+Kia,Telluride,Camioneta / SUV,2024 – 2026
+Kia,Sedona,Camioneta / SUV,2019 – 2021
+Kia,Carnival,Camioneta / SUV,2025 – 2026
+Kia,EV6,Camioneta / SUV,2023 – 2026
+Kia,EV9,Camioneta / SUV,2024 – 2026
+Hyundai,Atos,Auto,2000 – 2012
+Hyundai,Grand i10 Sedán,Auto,2015 – 2026
+Hyundai,Grand i10 Hatchback,Auto,2015 – 2026
+Hyundai,Accent Sedán,Auto,2018 – 2022
+Hyundai,Accent Hatchback,Auto,2018 – 2022
+Hyundai,Elantra,Auto,2015 – 2026
+Hyundai,Sonata,Auto,2015 – 2019
+Hyundai,Ioniq Híbrido,Auto,2018 – 2022
+Hyundai,Creta,Camioneta / SUV,2017 – 2026
+Hyundai,Creta Grand,Camioneta / SUV,2022 – 2026
+Hyundai,Tucson,Camioneta / SUV,2016 – 2026
+Hyundai,Santa Fe,Camioneta / SUV,2016 – 2026
+Hyundai,Palisade,Camioneta / SUV,2021 – 2026
+Hyundai,Staria,Camioneta / SUV,2024 – 2026
+Hyundai,Ioniq 5,Camioneta / SUV,2024 – 2026
+Hyundai,H100 Chasis Cabina,Comercial / Chasis / Van,2004 – 2026
+SEAT,Ibiza,Auto,2001 – 2026
+SEAT,Ibiza Cupra,Deportivo / Exótico,2004 – 2017
+SEAT,Córdoba,Auto,2001 – 2009
+SEAT,León,Auto,2001 – 2026
+SEAT,León Cupra,Deportivo / Exótico,2002 – 2020
+SEAT,Toledo,Auto,2001 – 2019
+SEAT,Altea,Camioneta / SUV,2005 – 2015
+SEAT,Arona,Camioneta / SUV,2018 – 2026
+SEAT,Ateca,Camioneta / SUV,2017 – 2026
+SEAT,Tarraco,Camioneta / SUV,2019 – 2024
+CUPRA,Formentor,Camioneta / SUV,2021 – 2026
+CUPRA,CUPRA León,Deportivo / Exótico,2021 – 2026
+CUPRA,CUPRA Ateca,Camioneta / SUV,2020 – 2026
+CUPRA,Tavascan,Camioneta / SUV,2025 – 2026
+Peugeot,206,Auto,1999 – 2009
+Peugeot,207,Auto,2007 – 2012
+Peugeot,208,Auto,2013 – 2026
+Peugeot,208 GTi,Deportivo / Exótico,2014 – 2021
+Peugeot,306,Auto,1999 – 2002
+Peugeot,307,Auto,2002 – 2009
+Peugeot,308,Auto,2009 – 2021
+Peugeot,308 GTi,Deportivo / Exótico,2016 – 2020
+Peugeot,406,Auto,1999 – 2004
+Peugeot,407,Auto,2005 – 2011
+Peugeot,508,Auto,2012 – 2018
+Peugeot,RCZ,Deportivo / Exótico,2011 – 2015
+Peugeot,2008,Camioneta / SUV,2014 – 2026
+Peugeot,3008,Camioneta / SUV,2010 – 2026
+Peugeot,5008,Camioneta / SUV,2018 – 2026
+Peugeot,Landtrek,Pickup Ligera / Recreativa,2021 – 2026
+Peugeot,Partner,Comercial / Chasis / Van,2003 – 2026
+Peugeot,Expert,Comercial / Chasis / Van,2018 – 2026
+Peugeot,Boxer,Comercial / Chasis / Van,2008 – 2026
+MG Motor,MG3,Auto,2024 – 2026
+MG Motor,MG5,Auto,2020 – 2026
+MG Motor,GT,Auto,2022 – 2026
+MG Motor,MG7,Auto,2024 – 2026
+MG Motor,MG4,Auto,2024 – 2026
+MG Motor,Cyberster,Deportivo / Exótico,2024 – 2026
+MG Motor,ZS,Camioneta / SUV,2020 – 2026
+MG Motor,One,Camioneta / SUV,2023 – 2026
+MG Motor,HS,Camioneta / SUV,2020 – 2026
+MG Motor,RX8,Camioneta / SUV,2021 – 2024
+BYD,Dolphin Mini,Auto,2024 – 2026
+BYD,Dolphin,Auto,2023 – 2026
+BYD,Seal,Auto,2023 – 2026
+BYD,Han,Auto,2023 – 2026
+BYD,Yuan Pro,Camioneta / SUV,2024 – 2026
+BYD,Yuan Plus,Camioneta / SUV,2023 – 2026
+BYD,Song Plus DM-i,Camioneta / SUV,2023 – 2026
+BYD,Song Pro DM-i,Camioneta / SUV,2024 – 2026
+BYD,Tang,Camioneta / SUV,2023 – 2026
+BYD,Shark,Pickup Ligera / Recreativa,2024 – 2026
+Chirey,Arrizo 8,Auto,2023 – 2026
+Chirey,Tiggo 2 Pro,Camioneta / SUV,2023 – 2026
+Chirey,Tiggo 4 Pro,Camioneta / SUV,2022 – 2026
+Chirey,Tiggo 7 Pro,Camioneta / SUV,2022 – 2026
+Chirey,Tiggo 8 Pro,Camioneta / SUV,2022 – 2026
+Omoda,O5,Auto,2023 – 2026
+Omoda,O5 GT,Auto,2023 – 2026
+Omoda,C5,Camioneta / SUV,2023 – 2026
+Jaecoo,Jaecoo 7,Camioneta / SUV,2024 – 2026
+Jaecoo,Jaecoo 8,Camioneta / SUV,2024 – 2026
+GWM,Ora 03,Auto,2023 – 2026
+GWM,Haval Jolion,Camioneta / SUV,2023 – 2026
+GWM,Haval H6,Camioneta / SUV,2023 – 2026
+GWM,Tank 300,Camioneta / SUV,2024 – 2026
+GWM,Tank 500,Camioneta / SUV,2024 – 2026
+GWM,Poer,Pickup Ligera / Recreativa,2024 – 2026
+Geely,Emgrand,Auto,2024 – 2026
+Geely,GX3 Pro,Camioneta / SUV,2023 – 2026
+Geely,Coolray,Camioneta / SUV,2023 – 2026
+Geely,Starray,Camioneta / SUV,2024 – 2026
+Geely,Monjaro,Camioneta / SUV,2024 – 2026
+Geely,Geometry C,Camioneta / SUV,2023 – 2026
+JAC,J4,Auto,2017 – 2022
+JAC,E10X,Auto,2021 – 2026
+JAC,EJ7,Auto,2021 – 2026
+JAC,Sei 2,Camioneta / SUV,2017 – 2024
+JAC,Sei 3 Pro,Camioneta / SUV,2017 – 2024
+JAC,Sei 4 Pro,Camioneta / SUV,2019 – 2026
+JAC,Sei 6 Pro,Camioneta / SUV,2022 – 2026
+JAC,Sei 7 Pro,Camioneta / SUV,2018 – 2024
+JAC,Frison T6,Pickup Ligera / Recreativa,2018 – 2026
+JAC,Frison T8,Pickup Ligera / Recreativa,2019 – 2026
+JAC,Frison T9,Pickup Ligera / Recreativa,2024 – 2026
+JAC,Sunray,Comercial / Chasis / Van,2019 – 2026
+BAIC,D20,Auto,2016 – 2020
+BAIC,X25,Camioneta / SUV,2016 – 2020
+BAIC,X35,Camioneta / SUV,2018 – 2026
+BAIC,X55,Camioneta / SUV,2023 – 2026
+BAIC,BJ40 Plus,Camioneta / SUV,2017 – 2026
+Changan,Alsvin,Auto,2021 – 2026
+Changan,CS35 Plus,Camioneta / SUV,2021 – 2026
+Changan,CS55 Plus,Camioneta / SUV,2022 – 2026
+Changan,Hunter,Pickup Ligera / Recreativa,2022 – 2026
+Tesla,Model 3,Auto,2018 – 2026
+Tesla,Model S,Auto,2016 – 2026
+Tesla,Model Y,Camioneta / SUV,2020 – 2026
+Tesla,Model X,Camioneta / SUV,2016 – 2026
+Tesla,Cybertruck,Pickup Ligera / Recreativa,2024 – 2026
+BMW,Serie 1,Auto,2004 – 2026
+BMW,Serie 2 Coupé,Auto,2014 – 2026
+BMW,Serie 2 Gran Coupé,Auto,2020 – 2026
+BMW,M2,Deportivo / Exótico,2016 – 2026
+BMW,Serie 3,Auto,1982 – 2026
+BMW,M3,Deportivo / Exótico,1986 – 2026
+BMW,Serie 4 Coupé,Auto,2014 – 2026
+BMW,Serie 4 Gran Coupé,Auto,2014 – 2026
+BMW,M4,Deportivo / Exótico,2014 – 2026
+BMW,Serie 5,Auto,1981 – 2026
+BMW,M5,Deportivo / Exótico,1985 – 2026
+BMW,Serie 6,Auto,1981 – 2018
+BMW,Serie 7,Auto,1981 – 2026
+BMW,Serie 8 Coupé,Auto,1990 – 2026
+BMW,M8,Deportivo / Exótico,2019 – 2026
+BMW,Z3,Deportivo / Exótico,1996 – 2002
+BMW,Z4,Deportivo / Exótico,2003 – 2026
+BMW,Z8,Deportivo / Exótico,2000 – 2003
+BMW,i3,Auto,2014 – 2022
+BMW,i4,Auto,2022 – 2026
+BMW,i7,Auto,2023 – 2026
+BMW,i8 Coupé,Deportivo / Exótico,2014 – 2020
+BMW,i8 Roadster,Deportivo / Exótico,2018 – 2020
+BMW,X1,Camioneta / SUV,2009 – 2026
+BMW,X2,Camioneta / SUV,2018 – 2026
+BMW,X3,Camioneta / SUV,2004 – 2026
+BMW,X3 M,Camioneta / SUV,2019 – 2026
+BMW,X4,Camioneta / SUV,2014 – 2026
+BMW,X5,Camioneta / SUV,1999 – 2026
+BMW,X5 M,Camioneta / SUV,2010 – 2026
+BMW,X6,Camioneta / SUV,2008 – 2026
+BMW,X6 M,Camioneta / SUV,2009 – 2026
+BMW,X7,Camioneta / SUV,2019 – 2026
+BMW,XM,Camioneta / SUV,2023 – 2026
+BMW,iX,Camioneta / SUV,2022 – 2026
+Mercedes-Benz,190E (W201),Auto,1982 – 1993
+Mercedes-Benz,Clase A,Auto,1998 – 2026
+Mercedes-Benz,Mercedes-AMG A 35,Deportivo / Exótico,2019 – 2026
+Mercedes-Benz,Mercedes-AMG A 45 S,Deportivo / Exótico,2014 – 2026
+Mercedes-Benz,Clase B,Auto,2005 – 2019
+Mercedes-Benz,Clase C Sedán,Auto,1993 – 2026
+Mercedes-Benz,Clase C Coupé,Auto,2001 – 2023
+Mercedes-Benz,Mercedes-AMG C 43,Deportivo / Exótico,1998 – 2026
+Mercedes-Benz,Mercedes-AMG C 63,Deportivo / Exótico,2008 – 2026
+Mercedes-Benz,CLA Coupé,Auto,2014 – 2026
+Mercedes-Benz,CLE Coupé,Auto,2024 – 2026
+Mercedes-Benz,Clase E,Auto,1981 – 2026
+Mercedes-Benz,Mercedes-AMG E 53,Deportivo / Exótico,2018 – 2024
+Mercedes-Benz,Mercedes-AMG E 63 S,Deportivo / Exótico,2007 – 2024
+Mercedes-Benz,CLS Coupé,Auto,2004 – 2023
+Mercedes-Benz,Clase S,Auto,1981 – 2026
+Mercedes-Maybach,Clase S Maybach,Auto,2015 – 2026
+Mercedes-Benz,EQE Sedán,Auto,2023 – 2026
+Mercedes-Benz,EQS Sedán,Auto,2022 – 2026
+Mercedes-Benz,SL Roadster,Deportivo / Exótico,1981 – 2026
+Mercedes-Benz,SLK / SLC,Deportivo / Exótico,1997 – 2020
+Mercedes-AMG,SLS AMG,Deportivo / Exótico,2010 – 2014
+Mercedes-Benz,SLR McLaren,Deportivo / Exótico,2004 – 2009
+Mercedes-AMG,AMG GT Coupé,Deportivo / Exótico,2015 – 2026
+Mercedes-AMG,AMG GT 4-Door Coupé,Deportivo / Exótico,2019 – 2026
+Mercedes-Benz,GLA,Camioneta / SUV,2014 – 2026
+Mercedes-Benz,GLB,Camioneta / SUV,2020 – 2026
+Mercedes-Benz,GLK,Camioneta / SUV,2008 – 2015
+Mercedes-Benz,GLC SUV,Camioneta / SUV,2016 – 2026
+Mercedes-Benz,GLC Coupé,Camioneta / SUV,2016 – 2026
+Mercedes-Benz,ML / GLE,Camioneta / SUV,1998 – 2026
+Mercedes-Benz,GLE Coupé,Camioneta / SUV,2015 – 2026
+Mercedes-Benz,GL / GLS,Camioneta / SUV,2006 – 2026
+Mercedes-Maybach,GLS 600 Maybach,Camioneta / SUV,2021 – 2026
+Mercedes-Benz,EQE SUV,Camioneta / SUV,2023 – 2026
+Mercedes-Benz,EQS SUV,Camioneta / SUV,2023 – 2026
+Mercedes-Benz,Clase G (G 500),Camioneta / SUV,1981 – 2026
+Mercedes-Benz,Mercedes-AMG G 63,Camioneta / SUV,2002 – 2026
+Mercedes-Benz,Sprinter,Comercial / Chasis / Van,2002 – 2026
+Mercedes-Benz,Vito,Comercial / Chasis / Van,2003 – 2026
+Audi,A1,Auto,2011 – 2026
+Audi,S1,Deportivo / Exótico,2015 – 2018
+Audi,A3 Sedán,Auto,2014 – 2026
+Audi,A3 Hatchback,Auto,1997 – 2026
+Audi,S3,Deportivo / Exótico,2000 – 2026
+Audi,RS3,Deportivo / Exótico,2012 – 2026
+Audi,A4,Auto,1995 – 2024
+Audi,S4,Deportivo / Exótico,1998 – 2024
+Audi,RS4 Avant,Deportivo / Exótico,2000 – 2024
+Audi,A5 Coupé,Auto,2008 – 2026
+Audi,A5 Sportback,Auto,2010 – 2026
+Audi,S5,Deportivo / Exótico,2008 – 2026
+Audi,RS5,Deportivo / Exótico,2011 – 2026
+Audi,A6,Auto,1995 – 2026
+Audi,S6,Deportivo / Exótico,2000 – 2026
+Audi,RS6 Avant,Deportivo / Exótico,2003 – 2026
+Audi,A7 Sportback,Auto,2011 – 2026
+Audi,S7 Sportback,Deportivo / Exótico,2012 – 2026
+Audi,RS7 Sportback,Deportivo / Exótico,2013 – 2026
+Audi,A8,Auto,1995 – 2026
+Audi,S8,Auto,1997 – 2026
+Audi,e-tron GT,Auto,2021 – 2026
+Audi,RS e-tron GT,Deportivo / Exótico,2021 – 2026
+Audi,TT Coupé,Deportivo / Exótico,1999 – 2023
+Audi,TT Roadster,Deportivo / Exótico,2000 – 2023
+Audi,TTS,Deportivo / Exótico,2009 – 2023
+Audi,TT RS,Deportivo / Exótico,2010 – 2023
+Audi,R8 Coupé V8,Deportivo / Exótico,2007 – 2015
+Audi,R8 Coupé V10,Deportivo / Exótico,2009 – 2024
+Audi,R8 Spyder,Deportivo / Exótico,2010 – 2024
+Audi,Q2,Camioneta / SUV,2017 – 2026
+Audi,Q3,Camioneta / SUV,2012 – 2026
+Audi,RS Q3,Camioneta / SUV,2014 – 2026
+Audi,Q5,Camioneta / SUV,2009 – 2026
+Audi,SQ5,Camioneta / SUV,2014 – 2026
+Audi,Q7,Camioneta / SUV,2006 – 2026
+Audi,SQ7,Camioneta / SUV,2017 – 2026
+Audi,Q8,Camioneta / SUV,2019 – 2026
+Audi,SQ8,Camioneta / SUV,2020 – 2026
+Audi,RS Q8,Camioneta / SUV,2020 – 2026
+Audi,e-tron SUV / Q8 e-tron,Camioneta / SUV,2019 – 2026
+Porsche,944,Deportivo / Exótico,1982 – 1991
+Porsche,968,Deportivo / Exótico,1992 – 1995
+Porsche,928,Deportivo / Exótico,1981 – 1995
+Porsche,911 Carrera,Deportivo / Exótico,1981 – 2026
+Porsche,911 Turbo,Deportivo / Exótico,1981 – 2026
+Porsche,911 GT3,Deportivo / Exótico,1999 – 2026
+Porsche,911 GT3 RS,Deportivo / Exótico,2003 – 2026
+Porsche,911 GT2 RS,Deportivo / Exótico,2002 – 2019
+Porsche,911 Dakar,Deportivo / Exótico,2023 – 2025
+Porsche,Boxster,Deportivo / Exótico,1997 – 2026
+Porsche,Cayman,Deportivo / Exótico,2006 – 2026
+Porsche,718 Cayman GT4,Deportivo / Exótico,2016 – 2024
+Porsche,718 Cayman GT4 RS,Deportivo / Exótico,2022 – 2026
+Porsche,Carrera GT,Deportivo / Exótico,2004 – 2006
+Porsche,918 Spyder,Deportivo / Exótico,2013 – 2015
+Porsche,Panamera,Auto,2010 – 2026
+Porsche,Taycan,Auto,2020 – 2026
+Porsche,Taycan Cross Turismo,Auto,2021 – 2026
+Porsche,Macan,Camioneta / SUV,2014 – 2026
+Porsche,Macan EV,Camioneta / SUV,2024 – 2026
+Porsche,Cayenne,Camioneta / SUV,2003 – 2026
+Porsche,Cayenne Coupé,Camioneta / SUV,2019 – 2026
+Porsche,Cayenne Turbo GT,Camioneta / SUV,2021 – 2026
+Ferrari,308 GTB / GTS,Deportivo / Exótico,1981 – 1985
+Ferrari,328 GTB / GTS,Deportivo / Exótico,1986 – 1989
+Ferrari,288 GTO,Deportivo / Exótico,1984 – 1987
+Ferrari,Testarossa,Deportivo / Exótico,1984 – 1991
+Ferrari,512 TR,Deportivo / Exótico,1992 – 1994
+Ferrari,F40,Deportivo / Exótico,1987 – 1992
+Ferrari,348 TB / TS,Deportivo / Exótico,1989 – 1995
+Ferrari,F355 Berlinetta / Spider,Deportivo / Exótico,1994 – 1999
+Ferrari,F50,Deportivo / Exótico,1995 – 1997
+Ferrari,360 Modena / Spider,Deportivo / Exótico,1999 – 2005
+Ferrari,Challenge Stradale,Deportivo / Exótico,2003 – 2005
+Ferrari,Enzo Ferrari,Deportivo / Exótico,2002 – 2004
+Ferrari,F430 / F430 Spider,Deportivo / Exótico,2004 – 2009
+Ferrari,430 Scuderia,Deportivo / Exótico,2007 – 2009
+Ferrari,458 Italia / Spider,Deportivo / Exótico,2010 – 2015
+Ferrari,458 Speciale,Deportivo / Exótico,2013 – 2015
+Ferrari,488 GTB / Spider,Deportivo / Exótico,2015 – 2019
+Ferrari,488 Pista,Deportivo / Exótico,2018 – 2020
+Ferrari,F8 Tributo / Spider,Deportivo / Exótico,2019 – 2023
+Ferrari,296 GTB / GTS,Deportivo / Exótico,2022 – 2026
+Ferrari,SF90 Stradale / Spider,Deportivo / Exótico,2020 – 2026
+Ferrari,LaFerrari,Deportivo / Exótico,2013 – 2018
+Ferrari,550 Maranello,Deportivo / Exótico,1996 – 2001
+Ferrari,575M Maranello,Deportivo / Exótico,2002 – 2006
+Ferrari,599 GTB Fiorano,Deportivo / Exótico,2006 – 2012
+Ferrari,599 GTO,Deportivo / Exótico,2010 – 2011
+Ferrari,F12berlinetta,Deportivo / Exótico,2012 – 2017
+Ferrari,F12tdf,Deportivo / Exótico,2015 – 2017
+Ferrari,812 Superfast / GTS,Deportivo / Exótico,2017 – 2024
+Ferrari,812 Competizione,Deportivo / Exótico,2021 – 2024
+Ferrari,12Cilindri,Deportivo / Exótico,2024 – 2026
+Ferrari,California / California T,Deportivo / Exótico,2009 – 2017
+Ferrari,Portofino / Portofino M,Deportivo / Exótico,2018 – 2023
+Ferrari,Roma / Roma Spider,Deportivo / Exótico,2020 – 2026
+Ferrari,FF,Deportivo / Exótico,2011 – 2016
+Ferrari,GTC4Lusso,Deportivo / Exótico,2016 – 2020
+Ferrari,Purosangue,Camioneta / SUV,2023 – 2026
+Lamborghini,Countach 5000QV,Deportivo / Exótico,1985 – 1988
+Lamborghini,Countach 25th Anniversary,Deportivo / Exótico,1988 – 1990
+Lamborghini,Jalpa,Deportivo / Exótico,1981 – 1988
+Lamborghini,LM002,Camioneta / SUV,1986 – 1993
+Lamborghini,Diablo VT / SV / GT,Deportivo / Exótico,1990 – 2001
+Lamborghini,Murciélago LP640,Deportivo / Exótico,2002 – 2010
+Lamborghini,Murciélago LP670-4 SV,Deportivo / Exótico,2009 – 2010
+Lamborghini,Aventador LP700-4,Deportivo / Exótico,2011 – 2016
+Lamborghini,Aventador SV,Deportivo / Exótico,2015 – 2017
+Lamborghini,Aventador SVJ,Deportivo / Exótico,2018 – 2021
+Lamborghini,Aventador Ultimae,Deportivo / Exótico,2021 – 2022
+Lamborghini,Revuelto,Deportivo / Exótico,2023 – 2026
+Lamborghini,Gallardo Coupé / Spyder,Deportivo / Exótico,2003 – 2013
+Lamborghini,Gallardo Superleggera,Deportivo / Exótico,2007 – 2013
+Lamborghini,Huracán LP610-4,Deportivo / Exótico,2014 – 2019
+Lamborghini,Huracán Evo,Deportivo / Exótico,2019 – 2024
+Lamborghini,Huracán STO,Deportivo / Exótico,2021 – 2024
+Lamborghini,Huracán Tecnica,Deportivo / Exótico,2022 – 2024
+Lamborghini,Huracán Sterrato,Deportivo / Exótico,2023 – 2024
+Lamborghini,Temerario,Deportivo / Exótico,2024 – 2026
+Lamborghini,Urus,Camioneta / SUV,2018 – 2026
+Lamborghini,Urus Performante,Camioneta / SUV,2022 – 2026
+Lamborghini,Urus SE,Camioneta / SUV,2024 – 2026
+McLaren,F1,Deportivo / Exótico,1992 – 1998
+McLaren,MP4-12C,Deportivo / Exótico,2011 – 2014
+McLaren,650S,Deportivo / Exótico,2014 – 2017
+McLaren,675LT,Deportivo / Exótico,2015 – 2017
+McLaren,540C,Deportivo / Exótico,2015 – 2021
+McLaren,570S,Deportivo / Exótico,2015 – 2021
+McLaren,570GT,Deportivo / Exótico,2016 – 2021
+McLaren,600LT,Deportivo / Exótico,2018 – 2021
+McLaren,720S,Deportivo / Exótico,2017 – 2023
+McLaren,765LT,Deportivo / Exótico,2020 – 2023
+McLaren,750S Coupé,Deportivo / Exótico,2023 – 2026
+McLaren,750S Spider,Deportivo / Exótico,2023 – 2026
+McLaren,GT / GTS,Deportivo / Exótico,2019 – 2026
+McLaren,Artura Coupé,Deportivo / Exótico,2022 – 2026
+McLaren,Artura Spider,Deportivo / Exótico,2024 – 2026
+McLaren,P1,Deportivo / Exótico,2013 – 2015
+McLaren,Senna,Deportivo / Exótico,2018 – 2020
+Aston Martin,DB7 Vantage,Deportivo / Exótico,1994 – 2004
+Aston Martin,DB9,Deportivo / Exótico,2004 – 2016
+Aston Martin,DB11,Deportivo / Exótico,2016 – 2023
+Aston Martin,DB12,Deportivo / Exótico,2023 – 2026
+Aston Martin,Vantage V8,Deportivo / Exótico,2005 – 2026
+Aston Martin,Vantage V12,Deportivo / Exótico,2009 – 2023
+Aston Martin,Vanquish V12,Deportivo / Exótico,2001 – 2026
+Aston Martin,DBS Superleggera,Deportivo / Exótico,2018 – 2024
+Aston Martin,Rapide,Auto,2010 – 2020
+Aston Martin,DBX,Camioneta / SUV,2020 – 2026
+Aston Martin,DBX707,Camioneta / SUV,2022 – 2026
+Aston Martin,Valkyrie,Deportivo / Exótico,2021 – 2024
+Bentley,Turbo R,Auto,1985 – 1997
+Bentley,Arnage,Auto,1998 – 2009
+Bentley,Continental GT,Auto,2003 – 2026
+Bentley,Continental GTC,Auto,2006 – 2026
+Bentley,Flying Spur,Auto,2005 – 2026
+Bentley,Mulsanne,Auto,2010 – 2020
+Bentley,Bentayga,Camioneta / SUV,2016 – 2026
+Rolls-Royce,Silver Spirit,Auto,1981 – 1997
+Rolls-Royce,Silver Seraph,Auto,1998 – 2002
+Rolls-Royce,Phantom VII,Auto,2003 – 2017
+Rolls-Royce,Phantom VIII,Auto,2018 – 2026
+Rolls-Royce,Phantom Drophead Coupé,Auto,2007 – 2016
+Rolls-Royce,Ghost,Auto,2010 – 2026
+Rolls-Royce,Wraith,Auto,2013 – 2023
+Rolls-Royce,Dawn,Auto,2016 – 2023
+Rolls-Royce,Spectre,Auto,2023 – 2026
+Rolls-Royce,Cullinan,Camioneta / SUV,2018 – 2026
+Maserati,Ghibli,Auto,2014 – 2024
+Maserati,Quattroporte,Auto,2004 – 2024
+Maserati,GranTurismo,Deportivo / Exótico,2007 – 2026
+Maserati,GranCabrio,Deportivo / Exótico,2010 – 2026
+Maserati,MC20 Coupé,Deportivo / Exótico,2021 – 2026
+Maserati,MC20 Cielo,Deportivo / Exótico,2022 – 2026
+Maserati,MC12,Deportivo / Exótico,2004 – 2005
+Maserati,Grecale,Camioneta / SUV,2022 – 2026
+Maserati,Levante,Camioneta / SUV,2016 – 2024
+Lotus,Esprit Turbo,Deportivo / Exótico,1981 – 2004
+Lotus,Elise,Deportivo / Exótico,2000 – 2021
+Lotus,Exige,Deportivo / Exótico,2000 – 2021
+Lotus,Evora,Deportivo / Exótico,2010 – 2021
+Lotus,Emira,Deportivo / Exótico,2022 – 2026
+Lotus,Eletre,Camioneta / SUV,2023 – 2026
+Lotus,Emeya,Auto,2024 – 2026

@@ -12,6 +12,7 @@ Django, PostgreSQL and Docker backend for the three TOWZ apps (Cliente, Drive, C
 | [`docs/orders.md`](docs/orders.md) | Order flow: quote, dispatch, handshake, statuses, cancellation, cash, gaps. |
 | [`docs/payments.md`](docs/payments.md) | Conekta card payments: hold, capture, release, refund, webhook, what is still unverified. |
 | [files](docs/files.md) | Photo upload and storage setup. |
+| [`docs/catalogs.md`](docs/catalogs.md) | Vehicle catalog: data, endpoints, how Central edits it. |
 | [`docs/development-decisions.md`](docs/development-decisions.md) | Decisions taken in the review, and what is still open. |
 
 The API reference is generated from the code: `/api/schema/` (OpenAPI) and `/api/docs/` (browsable; on in debug, or set `API_DOCS=true`).

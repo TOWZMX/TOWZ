@@ -1,0 +1,230 @@
+Marca,Modelo,Tipo de Vehículo / Maquinaria,Rodaje,Peso Aprox. (Ton)
+Kenworth,T680 Next Gen,Camión de Carga / Tractocamión,Ruedas (6x4),8.8 t
+Kenworth,T880,Camión de Carga / Tractocamión,Ruedas (6x4 / 8x4),9.8 t
+Kenworth,T800,Camión de Carga / Tractocamión,Ruedas (6x4),9.4 t
+Kenworth,W900L,Camión de Carga / Tractocamión,Ruedas (6x4),10.2 t
+Kenworth,T370,Camión de Carga / Chasis Cabina,Ruedas (4x2 / 6x4),6.5 t
+Freightliner,Cascadia Evolution,Camión de Carga / Tractocamión,Ruedas (6x4),8.5 t
+Freightliner,Cascadia New Gen,Camión de Carga / Tractocamión,Ruedas (6x4),8.7 t
+Freightliner,Columbia,Camión de Carga / Tractocamión,Ruedas (6x4),8.3 t
+Freightliner,Century Class,Camión de Carga / Tractocamión,Ruedas (6x4),8.2 t
+Freightliner,M2 106,Camión de Carga / Chasis Cabina,Ruedas (4x2),5.8 t
+Freightliner,M2 112,Camión de Carga / Chasis Cabina,Ruedas (6x4),7.2 t
+Freightliner,114SD (Chasis Volteo),Camión de Carga / Volteo (Dumper),Ruedas (6x4 / 8x4),12.5 t (Vacío)
+International / Navistar,ProStar,Camión de Carga / Tractocamión,Ruedas (6x4),8.4 t
+International / Navistar,LT Series,Camión de Carga / Tractocamión,Ruedas (6x4),8.6 t
+International / Navistar,LoneStar,Camión de Carga / Tractocamión,Ruedas (6x4),9.6 t
+International / Navistar,9200i / 9400i,Camión de Carga / Tractocamión,Ruedas (6x4),8.3 t
+International / Navistar,4300 DuraStar,Camión de Carga / Chasis Cabina,Ruedas (4x2),5.9 t
+International / Navistar,4400 DuraStar,Camión de Carga / Chasis Cabina,Ruedas (6x4),7.4 t
+International / Navistar,WorkStar 7600 (Volteo),Camión de Carga / Volteo (Dumper),Ruedas (6x4 / 14 m³),12.8 t (Vacío)
+International / Navistar,HV Series (Volteo),Camión de Carga / Volteo (Dumper),Ruedas (6x4 / 8x4),13.2 t (Vacío)
+Peterbilt,389,Camión de Carga / Tractocamión,Ruedas (6x4),9.9 t
+Peterbilt,579,Camión de Carga / Tractocamión,Ruedas (6x4),8.6 t
+Peterbilt,567 (Severo / Volteo),Camión de Carga / Volteo (Dumper),Ruedas (6x4 / 8x4),12.6 t (Vacío)
+Volvo Trucks,VNL 670,Camión de Carga / Tractocamión,Ruedas (6x4),8.8 t
+Volvo Trucks,VNL 760,Camión de Carga / Tractocamión,Ruedas (6x4),9.1 t
+Volvo Trucks,VNL 860,Camión de Carga / Tractocamión,Ruedas (6x4),9.5 t
+Volvo Trucks,VHD (Chasis Volteo),Camión de Carga / Volteo (Dumper),Ruedas (6x4 / 8x4),12.9 t (Vacío)
+Mack Trucks,Anthem,Camión de Carga / Tractocamión,Ruedas (6x4),8.9 t
+Mack Trucks,Pinnacle,Camión de Carga / Tractocamión,Ruedas (6x4),9.2 t
+Mack Trucks,Granite (Volteo / Dumper),Camión de Carga / Volteo (Dumper),Ruedas (6x4 / 14 m³),13.0 t (Vacío)
+Isuzu,ELF 400,Camioneta / Comercial Ligero,Ruedas,2.8 t
+Isuzu,ELF 600,Camioneta / Comercial Ligero,Ruedas,3.3 t
+Isuzu,Forward 800,Camión de Carga / Chasis Cabina,Ruedas,4.8 t
+Hino,Serie 300 (514 / 616),Camioneta / Comercial Ligero,Ruedas,2.9 t
+Hino,Serie 500 (1018 / 1626),Camión de Carga / Chasis Cabina,Ruedas,5.5 t
+Caterpillar,416E,Movimiento de Tierras (Retroexcavadora),Ruedas,7.5 t
+Caterpillar,416F2,Movimiento de Tierras (Retroexcavadora),Ruedas,8.2 t
+Caterpillar,420F2,Movimiento de Tierras (Retroexcavadora),Ruedas,8.7 t
+Caterpillar,420XE,Movimiento de Tierras (Retroexcavadora),Ruedas,9.8 t
+Caterpillar,430F2,Movimiento de Tierras (Retroexcavadora),Ruedas,9.9 t
+Caterpillar,308 CR,Movimiento de Tierras (Excavadora),Orugas,8.3 t
+Caterpillar,315 GC,Movimiento de Tierras (Excavadora),Orugas,15.4 t
+Caterpillar,320D,Movimiento de Tierras (Excavadora),Orugas,21.0 t
+Caterpillar,320 GC,Movimiento de Tierras (Excavadora),Orugas,20.5 t
+Caterpillar,320 Next Gen,Movimiento de Tierras (Excavadora),Orugas,22.5 t
+Caterpillar,330 Next Gen,Movimiento de Tierras (Excavadora),Orugas,30.5 t
+Caterpillar,336D,Movimiento de Tierras (Excavadora),Orugas,36.5 t
+Caterpillar,336 Next Gen,Movimiento de Tierras (Excavadora),Orugas,37.2 t
+Caterpillar,349 Next Gen,Movimiento de Tierras (Excavadora),Orugas,48.3 t
+Caterpillar,374 Next Gen,Movimiento de Tierras (Excavadora),Orugas,73.0 t
+Caterpillar,390F,Movimiento de Tierras (Excavadora),Orugas,87.0 t
+Caterpillar,D5 Next Gen,Movimiento de Tierras (Dozer),Orugas,19.2 t
+Caterpillar,D6N,Movimiento de Tierras (Dozer),Orugas,18.0 t
+Caterpillar,D6T,Movimiento de Tierras (Dozer),Orugas,23.5 t
+Caterpillar,D6 XE,Movimiento de Tierras (Dozer),Orugas,24.5 t
+Caterpillar,D8R,Movimiento de Tierras (Dozer),Orugas,37.5 t
+Caterpillar,D8T,Movimiento de Tierras (Dozer),Orugas,39.8 t
+Caterpillar,D9T,Movimiento de Tierras (Dozer),Orugas,49.5 t
+Caterpillar,D10T2,Movimiento de Tierras (Dozer Pesado),Orugas,70.2 t
+Caterpillar,938M,Movimiento de Tierras (Cargador Frontal),Ruedas,16.0 t
+Caterpillar,950 GC,Movimiento de Tierras (Cargador Frontal),Ruedas,18.1 t
+Caterpillar,950M,Movimiento de Tierras (Cargador Frontal),Ruedas,19.2 t
+Caterpillar,966H,Movimiento de Tierras (Cargador Frontal),Ruedas,23.5 t
+Caterpillar,966M,Movimiento de Tierras (Cargador Frontal),Ruedas,23.2 t
+Caterpillar,980M,Movimiento de Tierras (Cargador Frontal),Ruedas,30.1 t
+Caterpillar,120M,Movimiento de Tierras (Motoconformadora),Ruedas,15.5 t
+Caterpillar,140K,Movimiento de Tierras (Motoconformadora),Ruedas,17.5 t
+Caterpillar,140M,Movimiento de Tierras (Motoconformadora),Ruedas,19.0 t
+Caterpillar,160M,Movimiento de Tierras (Motoconformadora),Ruedas,21.0 t
+Caterpillar,24M,Movimiento de Tierras (Motoconformadora),Ruedas,66.0 t
+Caterpillar,246D3,Movimiento de Tierras (Minicargador),Ruedas,3.4 t
+Caterpillar,259D3,Movimiento de Tierras (Minicargador),Orugas,4.1 t
+Caterpillar,730,Camión de Carga / Dumper Articulado,Ruedas (6x6),24.2 t (Vacío)
+Caterpillar,740 GC,Camión de Carga / Dumper Articulado,Ruedas (6x6),32.5 t (Vacío)
+Caterpillar,745,Camión de Carga / Dumper Articulado,Ruedas (6x6),34.0 t (Vacío)
+Caterpillar,773G,Camión de Carga / Dumper Rígido,Ruedas,42.5 t (Vacío)
+Caterpillar,777G,Camión de Carga / Dumper Rígido,Ruedas,66.0 t (Vacío)
+Caterpillar,CS56B,Pavimentación y Compactación (Aplanadora),Ruedas y Tambor,11.5 t
+Caterpillar,CP56B,Pavimentación y Compactación (Pata de Cabra),Ruedas y Tambor,11.8 t
+Caterpillar,CB10,Pavimentación y Compactación (Aplanadora),Rodillos de Acero,9.5 t
+Komatsu,PC200-8,Movimiento de Tierras (Excavadora),Orugas,20.0 t
+Komatsu,PC210-10,Movimiento de Tierras (Excavadora),Orugas,22.0 t
+Komatsu,PC300-8,Movimiento de Tierras (Excavadora),Orugas,33.0 t
+Komatsu,PC360-11,Movimiento de Tierras (Excavadora),Orugas,36.2 t
+Komatsu,PC490LC-11,Movimiento de Tierras (Excavadora),Orugas,48.5 t
+Komatsu,D65EX-18,Movimiento de Tierras (Dozer),Orugas,21.0 t
+Komatsu,D155AX-8,Movimiento de Tierras (Dozer),Orugas,41.0 t
+Komatsu,D375A-8,Movimiento de Tierras (Dozer Pesado),Orugas,73.0 t
+Komatsu,WA320-8,Movimiento de Tierras (Cargador Frontal),Ruedas,15.5 t
+Komatsu,WA380-8,Movimiento de Tierras (Cargador Frontal),Ruedas,18.8 t
+Komatsu,WA470-8,Movimiento de Tierras (Cargador Frontal),Ruedas,24.5 t
+Komatsu,GD655-7,Movimiento de Tierras (Motoconformadora),Ruedas,17.5 t
+Komatsu,HM300-5,Camión de Carga / Dumper Articulado,Ruedas (6x6),25.1 t (Vacío)
+Komatsu,HM400-5,Camión de Carga / Dumper Articulado,Ruedas (6x6),35.0 t (Vacío)
+Komatsu,HD405-8,Camión de Carga / Dumper Rígido,Ruedas,35.5 t (Vacío)
+Komatsu,HD785-7,Camión de Carga / Dumper Minero,Ruedas,72.0 t (Vacío)
+John Deere,310J,Movimiento de Tierras (Retroexcavadora),Ruedas,7.1 t
+John Deere,310L,Movimiento de Tierras (Retroexcavadora),Ruedas,7.4 t
+John Deere,310SL,Movimiento de Tierras (Retroexcavadora),Ruedas,8.0 t
+John Deere,410L,Movimiento de Tierras (Retroexcavadora),Ruedas,8.9 t
+John Deere,210G LC,Movimiento de Tierras (Excavadora),Orugas,22.0 t
+John Deere,350G LC,Movimiento de Tierras (Excavadora),Orugas,35.5 t
+John Deere,750K,Movimiento de Tierras (Dozer),Orugas,17.5 t
+John Deere,850L,Movimiento de Tierras (Dozer),Orugas,21.5 t
+John Deere,544L,Movimiento de Tierras (Cargador Frontal),Ruedas,14.1 t
+John Deere,644L,Movimiento de Tierras (Cargador Frontal),Ruedas,18.9 t
+John Deere,670G,Movimiento de Tierras (Motoconformadora),Ruedas,18.5 t
+John Deere,770G,Movimiento de Tierras (Motoconformadora),Ruedas,19.5 t
+John Deere,318G,Movimiento de Tierras (Minicargador),Ruedas,3.0 t
+John Deere,320G,Movimiento de Tierras (Minicargador),Ruedas,3.3 t
+John Deere,333G,Movimiento de Tierras (Minicargador),Orugas,5.5 t
+John Deere,370E,Camión de Carga / Dumper Articulado,Ruedas (6x6),30.5 t (Vacío)
+John Deere,410E,Camión de Carga / Dumper Articulado,Ruedas (6x6),32.2 t (Vacío)
+Case CE,580 Super M,Movimiento de Tierras (Retroexcavadora),Ruedas,7.8 t
+Case CE,580 Super N,Movimiento de Tierras (Retroexcavadora),Ruedas,8.2 t
+Case CE,590 Super N,Movimiento de Tierras (Retroexcavadora),Ruedas,9.2 t
+Case CE,CX210D,Movimiento de Tierras (Excavadora),Orugas,21.8 t
+Case CE,CX350D,Movimiento de Tierras (Excavadora),Orugas,37.0 t
+Case CE,1150M,Movimiento de Tierras (Dozer),Orugas,14.8 t
+Case CE,1650M,Movimiento de Tierras (Dozer),Orugas,17.8 t
+Case CE,621G,Movimiento de Tierras (Cargador Frontal),Ruedas,13.0 t
+Case CE,721G,Movimiento de Tierras (Cargador Frontal),Ruedas,15.2 t
+Case CE,SV280B,Movimiento de Tierras (Minicargador),Ruedas,3.5 t
+Case CE,TV380B,Movimiento de Tierras (Minicargador),Orugas,4.6 t
+JCB,3CX,Movimiento de Tierras (Retroexcavadora),Ruedas,8.1 t
+JCB,4CX,Movimiento de Tierras (Retroexcavadora),Ruedas,8.9 t
+JCB,JS220,Movimiento de Tierras (Excavadora),Orugas,22.5 t
+JCB,535-125,Elevación e Izaje (Telehandler),Ruedas,9.8 t
+JCB,540-170,Elevación e Izaje (Telehandler),Ruedas,12.2 t
+Bobcat,S175,Movimiento de Tierras (Minicargador),Ruedas,2.8 t
+Bobcat,S570,Movimiento de Tierras (Minicargador),Ruedas,2.9 t
+Bobcat,S650,Movimiento de Tierras (Minicargador),Ruedas,3.7 t
+Bobcat,T590,Movimiento de Tierras (Minicargador),Orugas,3.6 t
+Bobcat,T770,Movimiento de Tierras (Minicargador),Orugas,4.8 t
+Bobcat,T870,Movimiento de Tierras (Minicargador),Orugas,5.8 t
+Bobcat,E35,Movimiento de Tierras (Mini Excavadora),Orugas,3.5 t
+Bobcat,E50,Movimiento de Tierras (Mini Excavadora),Orugas,4.9 t
+Bobcat,E85,Movimiento de Tierras (Mini Excavadora),Orugas,8.6 t
+Volvo CE,EC210B,Movimiento de Tierras (Excavadora),Orugas,21.0 t
+Volvo CE,EC210D,Movimiento de Tierras (Excavadora),Orugas,21.5 t
+Volvo CE,EC380D,Movimiento de Tierras (Excavadora),Orugas,38.2 t
+Volvo CE,EC480D,Movimiento de Tierras (Excavadora),Orugas,48.5 t
+Volvo CE,L120F,Movimiento de Tierras (Cargador Frontal),Ruedas,19.5 t
+Volvo CE,L120H,Movimiento de Tierras (Cargador Frontal),Ruedas,20.0 t
+Volvo CE,L180H,Movimiento de Tierras (Cargador Frontal),Ruedas,28.5 t
+Volvo CE,A25G,Camión de Carga / Dumper Articulado,Ruedas (6x6),22.4 t (Vacío)
+Volvo CE,A30G,Camión de Carga / Dumper Articulado,Ruedas (6x6),23.6 t (Vacío)
+Volvo CE,A40G,Camión de Carga / Dumper Articulado,Ruedas (6x6),30.7 t (Vacío)
+Volvo CE,A60H,Camión de Carga / Dumper Articulado,Ruedas (6x6),43.8 t (Vacío)
+Volvo CE,SD110B,Pavimentación y Compactación (Aplanadora),Ruedas y Tambor,11.2 t
+Liebherr,R 920,Movimiento de Tierras (Excavadora),Orugas,21.5 t
+Liebherr,R 924,Movimiento de Tierras (Excavadora),Orugas,24.0 t
+Liebherr,R 946,Movimiento de Tierras (Excavadora),Orugas,40.5 t
+Liebherr,R 956,Movimiento de Tierras (Excavadora),Orugas,55.0 t
+Liebherr,PR 736,Movimiento de Tierras (Dozer),Orugas,22.0 t
+Liebherr,PR 756,Movimiento de Tierras (Dozer),Orugas,41.0 t
+Liebherr,L 550,Movimiento de Tierras (Cargador Frontal),Ruedas,17.5 t
+Liebherr,L 566,Movimiento de Tierras (Cargador Frontal),Ruedas,23.9 t
+Liebherr,TA 230 Litronic,Camión de Carga / Dumper Articulado,Ruedas (6x6),24.6 t (Vacío)
+Liebherr,LTM 1050-3.1,Elevación e Izaje (Grúa Móvil 50t),Ruedas (3 Ejes),36.0 t
+Liebherr,LTM 1070-4.2,Elevación e Izaje (Grúa Móvil 70t),Ruedas (4 Ejes),48.0 t
+Liebherr,LTM 1100-4.2,Elevación e Izaje (Grúa Móvil 100t),Ruedas (4 Ejes),48.0 t
+Liebherr,LTM 1220-5.2,Elevación e Izaje (Grúa Móvil 220t),Ruedas (5 Ejes),60.0 t
+Liebherr,LTM 1500-8.1,Elevación e Izaje (Grúa Móvil 500t),Ruedas (8 Ejes),96.0 t
+Liebherr,LR 1300,Elevación e Izaje (Grúa de Celosía),Orugas,290.0 t (Total)
+Liebherr,LR 1600/2,Elevación e Izaje (Grúa de Celosía),Orugas,490.0 t (Total)
+Tadano,GR-550XL,Elevación e Izaje (Grúa Rough Terrain),Ruedas (2 Ejes),35.0 t
+Tadano,GR-1000XL,Elevación e Izaje (Grúa Rough Terrain),Ruedas (2 Ejes),54.0 t
+Demag,AC 100-4L,Elevación e Izaje (Grúa Todo Terreno),Ruedas (4 Ejes),48.0 t
+Demag,AC 250-5,Elevación e Izaje (Grúa Todo Terreno),Ruedas (5 Ejes),60.0 t
+Grove,RT530E-2,Elevación e Izaje (Grúa Rough Terrain),Ruedas (2 Ejes),26.5 t
+Grove,RT540E,Elevación e Izaje (Grúa Rough Terrain),Ruedas (2 Ejes),28.5 t
+Grove,RT765E-2,Elevación e Izaje (Grúa Rough Terrain),Ruedas (2 Ejes),41.5 t
+Grove,RT890E,Elevación e Izaje (Grúa Rough Terrain),Ruedas (2 Ejes),53.0 t
+Grove,GMK4100L,Elevación e Izaje (Grúa Todo Terreno),Ruedas (4 Ejes),48.0 t
+Grove,GMK5150L,Elevación e Izaje (Grúa Todo Terreno),Ruedas (5 Ejes),60.0 t
+Grove,TMS9000E,Elevación e Izaje (Grúa sobre Camión),Ruedas (4 Ejes),41.5 t
+Terex,RT 230,Elevación e Izaje (Grúa Rough Terrain),Ruedas (2 Ejes),24.5 t
+Terex,RT 555,Elevación e Izaje (Grúa Rough Terrain),Ruedas (2 Ejes),34.5 t
+Terex,TA300,Camión de Carga / Dumper Articulado,Ruedas (6x6),23.4 t (Vacío)
+National Crane,Serie 800D,Elevación e Izaje (Grúa Titán),Ruedas (Con camión),19.5 t
+National Crane,Serie 900A,Elevación e Izaje (Grúa Titán),Ruedas (Con camión),24.0 t
+Genie,S-45,Elevación de Personal (Brazo Telescópico),Ruedas,7.1 t
+Genie,S-65,Elevación de Personal (Brazo Telescópico),Ruedas,10.4 t
+Genie,S-85,Elevación de Personal (Brazo Telescópico),Ruedas,17.9 t
+Genie,Z-45/25,Elevación de Personal (Brazo Articulado),Ruedas,7.4 t
+Genie,Z-62/40,Elevación de Personal (Brazo Articulado),Ruedas,10.5 t
+Genie,GS-1930,Elevación de Personal (Tijera),Ruedas,1.5 t
+Genie,GS-2646,Elevación de Personal (Tijera),Ruedas,2.5 t
+Genie,GTH-844,Elevación e Izaje (Telehandler),Ruedas,10.3 t
+Genie,GTH-1056,Elevación e Izaje (Telehandler),Ruedas,14.5 t
+JLG,450AJ,Elevación de Personal (Brazo Articulado),Ruedas,7.5 t
+JLG,600AJ,Elevación de Personal (Brazo Articulado),Ruedas,10.8 t
+JLG,800AJ,Elevación de Personal (Brazo Articulado),Ruedas,15.6 t
+JLG,600S,Elevación de Personal (Brazo Telescópico),Ruedas,10.6 t
+JLG,860SJ,Elevación de Personal (Brazo Telescópico),Ruedas,16.8 t
+JLG,1350SJP,Elevación de Personal (Brazo Telescópico),Ruedas,20.3 t
+JLG,1930ES,Elevación de Personal (Tijera),Ruedas,1.5 t
+JLG,2630ES,Elevación de Personal (Tijera),Ruedas,2.1 t
+JLG,3246ES,Elevación de Personal (Tijera),Ruedas,2.8 t
+JLG,G10-55A,Elevación e Izaje (Telehandler),Ruedas,14.3 t
+JLG,1075,Elevación e Izaje (Telehandler),Ruedas,16.2 t
+Hamm,3411,Pavimentación y Compactación (Aplanadora),Ruedas y Tambor,11.2 t
+Hamm,H 11i,Pavimentación y Compactación (Aplanadora),Ruedas y Tambor,11.8 t
+Hamm,HD 12 VV,Pavimentación y Compactación (Doble Rodillo),Rodillos de Acero,2.7 t
+Hamm,HD 14 VV,Pavimentación y Compactación (Doble Rodillo),Rodillos de Acero,4.3 t
+Hamm,GRW 280,Pavimentación y Compactación (Neumáticos),Ruedas,14.5 t
+Dynapac,CA250,Pavimentación y Compactación (Aplanadora),Ruedas y Tambor,10.8 t
+Dynapac,CA2500D,Pavimentación y Compactación (Aplanadora),Ruedas y Tambor,11.5 t
+Dynapac,CC2200,Pavimentación y Compactación (Doble Rodillo),Rodillos de Acero,8.2 t
+Dynapac,CC4200,Pavimentación y Compactación (Doble Rodillo),Rodillos de Acero,10.4 t
+Bomag,BW211 D-40,Pavimentación y Compactación (Aplanadora),Ruedas y Tambor,10.7 t
+Bomag,BW211 D-5,Pavimentación y Compactación (Aplanadora),Ruedas y Tambor,11.8 t
+Bomag,BW120 AD-5,Pavimentación y Compactación (Doble Rodillo),Rodillos de Acero,2.7 t
+Vögele,Super 1800-3i,Pavimentación y Compactación (Pavimentadora),Orugas,19.3 t
+Vögele,Super 2000-3i,Pavimentación y Compactación (Pavimentadora),Ruedas,21.0 t
+Wirtgen,W 100 Fi,Pavimentación y Compactación (Perfiladora),Ruedas,14.8 t
+Wirtgen,W 120 Fi,Pavimentación y Compactación (Perfiladora),Orugas,15.6 t
+Wirtgen,W 200 Fi,Pavimentación y Compactación (Perfiladora),Orugas,28.5 t
+Wirtgen,W 210 Fi,Pavimentación y Compactación (Perfiladora),Orugas,31.0 t
+Sany,SY215C,Movimiento de Tierras (Excavadora),Orugas,22.0 t
+Sany,SY365H,Movimiento de Tierras (Excavadora),Orugas,37.0 t
+Sany,SAC1000,Elevación e Izaje (Grúa Todo Terreno),Ruedas (4 Ejes),48.0 t
+Sany,SAC2200,Elevación e Izaje (Grúa Todo Terreno),Ruedas (5 Ejes),60.0 t
+XCMG,XE215C,Movimiento de Tierras (Excavadora),Orugas,21.8 t
+XCMG,XE225U,Movimiento de Tierras (Excavadora),Orugas,22.5 t
+XCMG,QY50K,Elevación e Izaje (Grúa sobre Camión),Ruedas (4 Ejes),41.0 t
+XCMG,QY70K,Elevación e Izaje (Grúa sobre Camión),Ruedas (4 Ejes),43.5 t
+XCMG,GR215,Movimiento de Tierras (Motoconformadora),Ruedas,17.0 t
