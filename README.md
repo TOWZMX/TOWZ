@@ -14,6 +14,7 @@ Django, PostgreSQL and Docker backend for the three TOWZ apps (Cliente, Drive, C
 | [files](docs/files.md) | Photo upload and storage setup. |
 | [`docs/catalogs.md`](docs/catalogs.md) | Vehicle catalog: data, endpoints, how Central edits it. |
 | [`docs/integrations.md`](docs/integrations.md) | Social login, CFDI invoicing, push notifications and email: what is built, and what each account needs. |
+| [`docs/production.md`](docs/production.md) | Production hardening, the Railway steps for a production environment, variables, backups, rollback and the go-live checklist. |
 | [`docs/development-decisions.md`](docs/development-decisions.md) | Decisions taken in the review, and what is still open. |
 
 The API reference is generated from the code: `/api/schema/` (OpenAPI) and `/api/docs/` (browsable; on in debug, or set `API_DOCS=true`).
