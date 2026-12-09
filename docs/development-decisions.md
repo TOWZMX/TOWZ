@@ -51,3 +51,7 @@ Status: December 2026. Revisit when development starts.
 ## 7. Open with the manager (see the manager document)
 
 The manager has answered the questions; the official rules are in `docs/business-rules.md`. Still open: toll billing wording, 2027 to 2029 holiday data, whose RFC the PAC account uses (CSD belongs to Grúa Zavala), mailbox hosting provider. The front-end change list (section 11 of the business rules) was approved on 8 December 2026 (Q10).
+
+## Open for the manager (raised 9 Dec 2026)
+
+- **PDF receipt by email.** The designer's Cliente completion screen promised "Recibo y documentación del servicio (PDF con orden de servicio y fotografías) enviados a tu correo electrónico". It is not in the written requirements and is not built (the backend sends no email yet). The line is hidden in Cliente, with the original text kept in a code comment. Ask: should the client get a PDF with the service order and photos by email in Release 1, or only the CFDI invoice? If yes, we also need an email provider and the `@towz.mx` mailboxes.
