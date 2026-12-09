@@ -1,0 +1,166 @@
+"""Invoice requests. The client of a finished order asks for its CFDI with their fiscal data; Central can do it for them."""
+from decimal import Decimal
+
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
+from django.db import transaction
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers, status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.models import RolUsuario
+from apps.accounts.permissions import EsAdminOSuperior
+from apps.audit.service import registrar
+from apps.core.validators import rfc_validator
+from apps.orders.models import EstatusOrden, MetodoPago, Orden
+
+from . import cfdi
+from .models import EstatusTimbrado, FacturaCfdi, MetodoSat
+
+ACTIVAS = (EstatusTimbrado.PENDIENTE, EstatusTimbrado.TIMBRADA)
+STAFF = (RolUsuario.ADMIN, RolUsuario.SUPERUSUARIO)
+
+
+def _err(codigo: str, http: int = 400, **extra):
+    return Response({"codigo": codigo, **extra}, status=http)
+
+
+class SolicitudFacturaSerializer(serializers.Serializer):
+    rfc = serializers.CharField(max_length=13, required=False, allow_blank=True)
+    razon_social = serializers.CharField(max_length=250)
+    codigo_postal = serializers.RegexField(r"^\d{5}$")
+    regimen_fiscal = serializers.RegexField(r"^\d{3}$")
+    uso_cfdi = serializers.RegexField(r"^[A-Z]\d{2}$", required=False, default="G03")
+
+    def validate_rfc(self, v):
+        v = v.strip().upper()
+        if v:
+            rfc_validator(v)
+        return v
+
+
+def _puede(usuario, orden: Orden) -> bool:
+    if usuario.rol in STAFF or orden.cliente_id == usuario.pk:
+        return True
+    return bool(usuario.permiso_facturacion and usuario.organizacion_id and usuario.organizacion_id == orden.organizacion_cliente_id)
+
+
+def _json(f: FacturaCfdi) -> dict:
+    return {
+        "id": str(f.pk), "orden": str(f.orden_id), "estatus": f.estatus_timbrado, "uuid_sat": f.uuid_sat, "rfc": f.receptor_rfc,
+        "razon_social": f.receptor_nombre, "metodo_sat": f.metodo_sat, "forma_pago_sat": f.forma_pago_sat, "mes_fiscal": f.mes_fiscal,
+        "es_prueba": f.es_prueba, "error": f.error_pac, "creado_en": f.creado_en.isoformat(),
+    }
+
+
+def _forma_pago(o: Orden) -> tuple[str, str]:
+    if o.metodo_pago == MetodoPago.CREDITO_PPD:
+        return MetodoSat.PPD, "99"
+    if o.metodo_pago == MetodoPago.EFECTIVO:
+        return MetodoSat.PUE, "01"
+    return MetodoSat.PUE, "04"
+
+
+class FacturarOrdenView(APIView):
+    @extend_schema(request=SolicitudFacturaSerializer, responses={201: None})
+    def post(self, request, pk):
+        orden = get_object_or_404(Orden.objects.select_related("cliente"), pk=pk)
+        if not _puede(request.user, orden):
+            return _err("sin_permiso", status.HTTP_403_FORBIDDEN)
+        s = SolicitudFacturaSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        rfc = d.get("rfc") or (orden.cliente.rfc_facturacion or "")
+        if not rfc:
+            return _err("rfc_requerido")
+        if orden.estatus not in (EstatusOrden.COMPLETADA, EstatusOrden.LIQUIDADA) or not orden.total_final or orden.total_final <= 0:
+            return _err("orden_no_facturable", status.HTTP_409_CONFLICT)
+        proveedor = cfdi.obtener_proveedor()
+        if proveedor is None:
+            return _err("facturacion_no_configurada", status.HTTP_503_SERVICE_UNAVAILABLE)
+        metodo, forma = _forma_pago(orden)
+        with transaction.atomic():
+            Orden.objects.select_for_update().get(pk=orden.pk)  # two taps must not stamp two invoices
+            if FacturaCfdi.objects.filter(orden=orden, estatus_timbrado__in=ACTIVAS).exists():
+                return _err("ya_facturada", status.HTTP_409_CONFLICT)
+            ref_fecha = orden.ts_fin or orden.creado_en
+            f = FacturaCfdi.objects.create(
+                orden=orden, receptor_rfc=rfc, receptor_nombre=d["razon_social"].strip(), receptor_cp=d["codigo_postal"],
+                receptor_regimen=d["regimen_fiscal"], uso_cfdi=d["uso_cfdi"], metodo_sat=metodo, forma_pago_sat=forma,
+                mes_fiscal=ref_fecha.strftime("%Y-%m"),
+            )
+        # The network call happens outside the transaction: the row above already marks the attempt as in flight.
+        solicitud = cfdi.SolicitudCfdi(
+            referencia_interna=str(f.pk),
+            receptor=cfdi.Receptor(rfc, f.receptor_nombre, f.receptor_cp, f.receptor_regimen, f.uso_cfdi, "" if orden.cliente.sin_cuenta else orden.cliente.correo),
+            descripcion=f"Servicio de arrastre de vehículo {orden.folio_global or ''}".strip(),
+            total=Decimal(orden.total_final), metodo_pago=metodo, forma_pago=forma,
+        )
+        try:
+            r = proveedor.timbrar(solicitud)
+        except cfdi.ErrorProveedor as e:
+            f.estatus_timbrado, f.error_pac = EstatusTimbrado.ERROR, e.codigo[:40]
+            f.save(update_fields=["estatus_timbrado", "error_pac"])
+            registrar(request.user, "cliente", "factura_error", folio=orden.folio_global or "", factura=str(f.pk), codigo=e.codigo)
+            return _err("pac_error", status.HTTP_502_BAD_GATEWAY, motivo=e.codigo, detalle=e.detalle, factura=str(f.pk))
+        f.estatus_timbrado, f.uuid_sat, f.pac_referencia, f.es_prueba, f.error_pac = EstatusTimbrado.TIMBRADA, r.uuid_sat, r.referencia[:80], r.es_prueba, ""
+        f.save(update_fields=["estatus_timbrado", "uuid_sat", "pac_referencia", "es_prueba", "error_pac"])
+        registrar(request.user, "cliente", "factura_timbrada", folio=orden.folio_global or "", factura=str(f.pk), uuid=r.uuid_sat, prueba=r.es_prueba)
+        return Response(_json(f), status=status.HTTP_201_CREATED)
+
+
+class FacturasDeOrdenView(APIView):
+    def get(self, request, pk):
+        orden = get_object_or_404(Orden, pk=pk)
+        if not _puede(request.user, orden):
+            return _err("sin_permiso", status.HTTP_403_FORBIDDEN)
+        return Response([_json(f) for f in orden.facturas.order_by("-creado_en")])
+
+
+class ArchivoFacturaView(APIView):
+    def get(self, request, pk, tipo):
+        if tipo not in ("pdf", "xml"):
+            return _err("tipo_invalido")
+        f = get_object_or_404(FacturaCfdi.objects.select_related("orden"), pk=pk)
+        if not _puede(request.user, f.orden):
+            return _err("sin_permiso", status.HTTP_403_FORBIDDEN)
+        if f.estatus_timbrado != EstatusTimbrado.TIMBRADA or not f.pac_referencia:
+            return _err("factura_no_timbrada", status.HTTP_409_CONFLICT)
+        proveedor = cfdi.obtener_proveedor()
+        if proveedor is None:
+            return _err("facturacion_no_configurada", status.HTTP_503_SERVICE_UNAVAILABLE)
+        try:
+            contenido, tipo_mime = proveedor.descargar(f.pac_referencia, tipo)
+        except cfdi.ErrorProveedor as e:
+            return _err("pac_error", status.HTTP_502_BAD_GATEWAY, motivo=e.codigo)
+        resp = HttpResponse(contenido, content_type=tipo_mime)
+        resp["Content-Disposition"] = f'attachment; filename="factura-{f.uuid_sat or f.pk}.{tipo}"'
+        return resp
+
+
+class CancelarFacturaSerializer(serializers.Serializer):
+    motivo = serializers.ChoiceField(choices=["01", "02", "03", "04"], default="02")  # SAT cancellation motives
+
+
+class CancelarFacturaView(APIView):
+    permission_classes = [EsAdminOSuperior]
+
+    @extend_schema(request=CancelarFacturaSerializer, responses={200: None})
+    def post(self, request, pk):
+        s = CancelarFacturaSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        f = get_object_or_404(FacturaCfdi, pk=pk)
+        if f.estatus_timbrado != EstatusTimbrado.TIMBRADA:
+            return _err("factura_no_timbrada", status.HTTP_409_CONFLICT)
+        proveedor = cfdi.obtener_proveedor()
+        if proveedor is None:
+            return _err("facturacion_no_configurada", status.HTTP_503_SERVICE_UNAVAILABLE)
+        try:
+            proveedor.cancelar(f.pac_referencia, s.validated_data["motivo"])
+        except cfdi.ErrorProveedor as e:
+            return _err("pac_error", status.HTTP_502_BAD_GATEWAY, motivo=e.codigo, detalle=e.detalle)
+        f.estatus_timbrado = EstatusTimbrado.CANCELADA
+        f.save(update_fields=["estatus_timbrado"])
+        registrar(request.user, "central", "factura_cancelada", folio=f.orden.folio_global or "", factura=str(f.pk), motivo=s.validated_data["motivo"])
+        return Response(_json(f))

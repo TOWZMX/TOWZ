@@ -34,6 +34,8 @@ class FacturaCfdi(UUIDModel):
     pdf_url = models.URLField(blank=True)
     rep_uuid_sat = models.CharField(max_length=36, blank=True)  # payment receipt complement (REP 2.0)
     pac_referencia = models.CharField(max_length=80, blank=True)
+    es_prueba = models.BooleanField(default=False)  # stamped by the test provider: no fiscal value
+    error_pac = models.CharField(max_length=40, blank=True)  # last provider error code, empty when fine
 
     class Meta:
         verbose_name_plural = "facturas CFDI"

@@ -18,7 +18,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.accounts.models import Organizacion, TipoEntidad
+from apps.accounts.models import Organizacion, RolUsuario, TipoEntidad, Usuario
 from apps.audit.service import registrar
 from apps.catalogs.models import ConfiguracionGlobal
 from apps.orders.models import EstatusOrden, EstatusPago, MetodoPago, Orden
@@ -153,6 +153,14 @@ def _generar_org(org: Organizacion, inicio: date, fin: date, simular: bool, admi
     return r
 
 
+def _avisar_socio(pago: PagoSocio, evento: str):
+    """Push to the owner's people once the change is committed. A push problem never undoes a payout."""
+    from apps.notifications.servicio import al_confirmar
+
+    duenos = list(Usuario.objects.filter(organizacion_id=pago.organizacion_id, rol=RolUsuario.SOCIO_FLOTILLA, activo=True))
+    al_confirmar(evento, duenos)
+
+
 def marcar_dispersado(pago_id, admin, referencia: str) -> PagoSocio:
     """Someone made the SPEI transfer; record its reference. Allowed from pending or failed."""
     referencia = (referencia or "").strip()
@@ -166,6 +174,7 @@ def marcar_dispersado(pago_id, admin, referencia: str) -> PagoSocio:
         pago.save(update_fields=["estatus", "conekta_referencia"])
         pago.ordenes.update(payout_estatus="dispersado")
         registrar(admin, "central", "pago_socio_dispersado", organizacion=str(pago.organizacion_id), neto=str(pago.monto_neto), referencia=referencia[:80])
+        _avisar_socio(pago, "pago_dispersado")
     return pago
 
 
@@ -178,6 +187,7 @@ def marcar_fallido(pago_id, admin, motivo: str) -> PagoSocio:
         pago.estatus = EstatusPagoSocio.FALLIDO
         pago.save(update_fields=["estatus"])
         registrar(admin, "central", "pago_socio_fallido", organizacion=str(pago.organizacion_id), neto=str(pago.monto_neto), motivo=(motivo or "")[:200])
+        _avisar_socio(pago, "pago_fallido")
     return pago
 
 

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, views_cfdi
 
 urlpatterns = [
     path("pagos-socios/", views.PagosSocioView.as_view(), name="pagos-socios"),
@@ -8,4 +8,8 @@ urlpatterns = [
     path("pagos-socios/<uuid:pk>/dispersado/", views.MarcarDispersadoView.as_view(), name="pagos-socios-dispersado"),
     path("pagos-socios/<uuid:pk>/fallido/", views.MarcarFallidoView.as_view(), name="pagos-socios-fallido"),
     path("central/cuentas-efectivo/liquidar/", views.LiquidarEfectivoView.as_view(), name="cuentas-efectivo-liquidar"),
+    path("ordenes/<uuid:pk>/factura/", views_cfdi.FacturarOrdenView.as_view(), name="orden-factura"),
+    path("ordenes/<uuid:pk>/facturas/", views_cfdi.FacturasDeOrdenView.as_view(), name="orden-facturas"),
+    path("facturas/<uuid:pk>/archivo/<str:tipo>/", views_cfdi.ArchivoFacturaView.as_view(), name="factura-archivo"),
+    path("facturas/<uuid:pk>/cancelar/", views_cfdi.CancelarFacturaView.as_view(), name="factura-cancelar"),
 ]

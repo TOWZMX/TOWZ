@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.payments",
     "apps.archivos",
+    "apps.notifications",
     "corsheaders",
 ]
 
@@ -156,6 +157,10 @@ EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)  # port 465 providers; Django refuses TLS and SSL together
+if EMAIL_USE_SSL:
+    EMAIL_USE_TLS = False
+EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "10"))
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "TOWZ <confirma@towz.mx>")
 
 # Where the links in emails point.
@@ -167,6 +172,20 @@ URL_APP_CENTRAL = os.environ.get("URL_APP_CENTRAL", "https://central.towz.mx").r
 GOOGLE_CLIENT_IDS = [x.strip() for x in os.environ.get("GOOGLE_CLIENT_IDS", "").split(",") if x.strip()]
 FACEBOOK_APP_ID = os.environ.get("FACEBOOK_APP_ID", "")
 FACEBOOK_APP_SECRET = os.environ.get("FACEBOOK_APP_SECRET", "")
+
+# CFDI 4.0 invoicing. CFDI_PROVEEDOR: "" = off (the endpoint answers 503), "falso" = built-in test provider (no fiscal value),
+# "facturapi" = Facturapi. See docs/integrations.md for what each needs.
+CFDI_PROVEEDOR = os.environ.get("CFDI_PROVEEDOR", "")
+FACTURAPI_API_KEY = os.environ.get("FACTURAPI_API_KEY", "")
+FACTURAPI_URL = os.environ.get("FACTURAPI_URL", "https://www.facturapi.io/v2")
+CFDI_CLAVE_PROD_SERV = os.environ.get("CFDI_CLAVE_PROD_SERV", "78101800")  # SAT product/service key: to confirm with the accountant
+CFDI_CLAVE_UNIDAD = os.environ.get("CFDI_CLAVE_UNIDAD", "E48")  # E48 = service unit
+CFDI_PRECIO_INCLUYE_IVA = env_bool("CFDI_PRECIO_INCLUYE_IVA", True)  # to confirm: does the price the client pays already include 16% VAT?
+
+# Push notifications. PUSH_PROVEEDOR: "" = off, "falso" = in-memory (tests/demo), "fcm" = Firebase Cloud Messaging.
+PUSH_PROVEEDOR = os.environ.get("PUSH_PROVEEDOR", "")
+FCM_PROJECT_ID = os.environ.get("FCM_PROJECT_ID", "")
+FCM_CREDENCIALES_JSON = os.environ.get("FCM_CREDENCIALES_JSON", "")  # the service-account JSON, as one environment variable
 
 # Card payments (Conekta). Keys come from the environment now; later from Central's Control Panel.
 CONEKTA_PRIVATE_KEY = os.environ.get("CONEKTA_PRIVATE_KEY", "")

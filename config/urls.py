@@ -1,10 +1,12 @@
 from django.contrib import admin
 from django.urls import include, path
 from django.conf import settings
+from apps.accounts.social import _vista as _vista_social
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("api/auth/social-config/", _vista_social().as_view(), name="social-config"),
     path("api/", include("apps.core.urls")),
     path("api/", include("apps.accounts.urls")),
     path("api/", include("apps.orders.urls")),
@@ -13,6 +15,7 @@ urlpatterns = [
     path("api/", include("apps.billing.urls")),
     path("api/", include("apps.catalogs.urls")),
     path("api/", include("apps.archivos.urls")),
+    path("api/", include("apps.notifications.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
 ]
 

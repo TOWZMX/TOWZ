@@ -59,3 +59,30 @@ def verificar_facebook(access_token: str) -> IdentidadVerificada:
 
 
 VERIFICADORES = {"google": verificar_google, "facebook": verificar_facebook}
+
+
+def configuracion_publica() -> dict:
+    """What an app needs to draw the Google and Facebook buttons. Only public identifiers: never the Facebook secret.
+    A provider counts as active when Central has it switched on AND its keys are set on the server."""
+    from apps.catalogs.models import ConfiguracionGlobal
+
+    cfg = ConfiguracionGlobal.actual()
+    return {
+        "google": {"activo": bool(cfg.login_google and settings.GOOGLE_CLIENT_IDS), "client_id": settings.GOOGLE_CLIENT_IDS[0] if settings.GOOGLE_CLIENT_IDS else ""},
+        "facebook": {"activo": bool(cfg.login_facebook and settings.FACEBOOK_APP_ID and settings.FACEBOOK_APP_SECRET), "app_id": settings.FACEBOOK_APP_ID},
+    }
+
+
+def _vista():
+    from rest_framework.permissions import AllowAny
+    from rest_framework.response import Response
+    from rest_framework.views import APIView
+
+    class ConfigSocialView(APIView):
+        permission_classes = [AllowAny]
+        authentication_classes = []
+
+        def get(self, request):
+            return Response(configuracion_publica())
+
+    return ConfigSocialView
