@@ -3,12 +3,15 @@
    en la siguiente cotización: las tres apps ven el cambio al instante. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, Trash2, Upload } from "lucide-react";
-import { ApiError, apiCentral, type CondicionesApi, type CostosApi, type FestivoApi, type VentanaApi } from "../services/api";
+import { ApiError, apiCentral, type CondicionesApi, type CostosApi, type FestivoApi, type FiscalApi, type VentanaApi } from "../services/api";
 import { Caja, Num, Toggle } from "./PanelUi";
 
 const msg = (e: unknown) => {
   if (!(e instanceof ApiError)) return "No se pudo guardar.";
   if (e.status === 403) return "Solo el superusuario puede cambiar esto.";
+  const d = e.detalle as Record<string, unknown> | null;
+  const campoFiscal = d && typeof d === "object" ? [d.clave_prod_serv, d.clave_unidad].flat().find(x => typeof x === "string") : undefined;
+  if (typeof campoFiscal === "string") return campoFiscal;
   const m: Record<string, string> = {
     sin_conexion: "Sin conexión con el servidor.", fecha_ya_registrada: "Esa fecha ya está registrada.", ventana_no_existe: "Un horario ya no existe: recarga la página.",
     tipo_desconocido: "Tipo de grúa desconocido.", valor_invalido: "Revisa los valores: no pueden ser negativos.", http_400: "Revisa los valores capturados (horarios distintos, porcentajes de 0 a 200).",
@@ -17,12 +20,12 @@ const msg = (e: unknown) => {
 };
 
 /* Barra fija con Guardar/Descartar, solo cuando hay cambios */
-function Barra({ sucio, guardando, error, ok, onGuardar, onDescartar }: { sucio: boolean; guardando: boolean; error: string; ok: boolean; onGuardar: () => void; onDescartar: () => void }) {
+function Barra({ sucio, guardando, error, ok, onGuardar, onDescartar, okTexto = "✓ Guardado. La siguiente cotización ya usa estos valores." }: { sucio: boolean; guardando: boolean; error: string; ok: boolean; onGuardar: () => void; onDescartar: () => void; okTexto?: string }) {
   if (!sucio && !ok && !error) return null;
   return (
     <div className={`sticky top-0 z-40 flex items-center justify-between gap-3 rounded-2xl border px-5 py-3 shadow-2xl backdrop-blur-md ${ok && !sucio ? "bg-green-950/90 border-green-700" : "bg-neutral-900/95 border-orange-600/60"}`}>
       <p className={`text-xs font-semibold ${error ? "text-red-400" : ok && !sucio ? "text-green-300" : "text-orange-300"}`}>
-        {error || (ok && !sucio ? "✓ Guardado. La siguiente cotización ya usa estos valores." : "Tienes cambios sin guardar.")}
+        {error || (ok && !sucio ? okTexto : "Tienes cambios sin guardar.")}
       </p>
       {sucio && (
         <div className="flex gap-2">
@@ -81,6 +84,38 @@ export function TabCostosApi() {
           </Caja>
         ))}
       </div>
+      <FiscalCaja />
+    </div>
+  );
+}
+
+/* Facturación: claves del SAT y si el precio ya incluye IVA. Solo el superusuario las ve y las cambia. */
+function FiscalCaja() {
+  const cargar = useCallback(() => apiCentral.fiscal(), []);
+  const guardar = useCallback((c: FiscalApi) => apiCentral.guardarFiscal(c), []);
+  const e = useEditable<FiscalApi>(cargar, guardar);
+  const campo = "h-9 rounded-lg bg-neutral-800 border border-neutral-700 px-2 text-sm text-white font-mono focus:outline-none focus:border-orange-600";
+  return (
+    <div className="space-y-4">
+      <Barra {...e} okTexto="✓ Guardado. La siguiente factura usa estos valores." />
+      <Caja titulo="Facturación (CFDI)" desc="Valores fiscales con los que se timbran las facturas. Tu contador debe confirmar la clave de producto o servicio antes de la primera factura real.">
+        {!e.v ? <p className="text-neutral-500 text-xs">{e.error || "Cargando…"}</p> : (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-neutral-400 text-xs">Clave SAT de producto o servicio (8 dígitos)</span>
+              <input value={e.v.clave_prod_serv} inputMode="numeric" maxLength={8} onChange={x => e.setV({ ...e.v!, clave_prod_serv: x.target.value.replace(/\D/g, "") })} className={`${campo} w-32 text-right`} />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-neutral-400 text-xs">Clave SAT de unidad (por ejemplo E48 = servicio)</span>
+              <input value={e.v.clave_unidad} maxLength={3} onChange={x => e.setV({ ...e.v!, clave_unidad: x.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })} className={`${campo} w-32 text-right`} />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-neutral-400 text-xs">El precio que paga el cliente ya incluye el IVA (16 %)</span>
+              <Toggle on={e.v.precio_incluye_iva} onClick={() => e.setV({ ...e.v!, precio_incluye_iva: !e.v!.precio_incluye_iva })} />
+            </div>
+          </div>
+        )}
+      </Caja>
     </div>
   );
 }

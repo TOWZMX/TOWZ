@@ -181,6 +181,7 @@ export type FacturaApi = {
 };
 export type SolicitudFacturaApi = { rfc?: string; razon_social: string; codigo_postal: string; regimen_fiscal: string; uso_cfdi: string };
 
+export type FiscalApi = { clave_prod_serv: string; clave_unidad: string; precio_incluye_iva: boolean };
 export type CostosApi = Record<string, Record<"banderazo" | "por_km" | "cargo_minimo" | "cancelacion" | "maniobra_especial" | "hora_espera", string>>;
 export type VentanaApi = { id?: string; tipo: "pico" | "nocturno"; desde: string; hasta: string; pct: string; activo: boolean };
 export type CondicionesApi = {
@@ -218,6 +219,8 @@ export const apiCentral = {
   unidades: () => peticion<UnidadCentralApi[]>("/central/unidades/"),
   costos: () => peticion<CostosApi>("/central/costos/"),
   guardarCostos: (c: Record<string, Record<string, string>>) => peticion<CostosApi>("/central/costos/", { metodo: "PUT", cuerpo: c }),
+  fiscal: () => peticion<FiscalApi>("/central/fiscal/"),
+  guardarFiscal: (c: Partial<FiscalApi>) => peticion<FiscalApi>("/central/fiscal/", { metodo: "PATCH", cuerpo: c }),
   condiciones: () => peticion<CondicionesApi>("/central/condiciones/"),
   guardarCondiciones: (c: Partial<CondicionesApi>) => peticion<CondicionesApi>("/central/condiciones/", { metodo: "PUT", cuerpo: c }),
   festivos: () => peticion<FestivoApi[]>("/central/festivos/"),
