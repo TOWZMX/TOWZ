@@ -113,6 +113,7 @@ export type OrdenOperadorApi = {
 };
 
 export const apiDrive = {
+  olvidePassword: (correo: string) => peticion("/auth/olvide-password/", { cuerpo: { correo, app: "drive" }, auth: false }),
   async login(correo: string, password: string): Promise<UsuarioApi> {
     const j = await peticion("/auth/login/", { cuerpo: { correo, password, app: "drive" }, auth: false });
     tokens.guardar(j.access, j.refresh);

@@ -2238,6 +2238,14 @@ function LoginCorreo({ onEntrar, onCrearCuenta, onVolver, onNoVerificado, aviso 
   const passOk = password.length >= 8;
   const listo = correoOk && passOk;
   const inputCls = "w-full h-14 rounded-xl bg-white/[.07] border border-white/10 pl-11 pr-11 text-white text-sm placeholder:text-white/25 outline-none focus:border-[#FF6B00]/60 transition-colors";
+  const [enviado, setEnviado] = useState(false);
+  const olvide = async () => {
+    if (!correoOk) { setError("Escribe tu correo arriba y vuelve a tocar «¿Olvidaste tu contraseña?»."); return; }
+    setCargando(true); setError(""); setEnviado(false);
+    try { await api.olvidePassword(correo.trim().toLowerCase()); setEnviado(true); }
+    catch (e) { setError(mensajeError(e)); }
+    finally { setCargando(false); }
+  };
   const entrar = async () => {
     setCargando(true); setError("");
     try {
@@ -2292,6 +2300,9 @@ function LoginCorreo({ onEntrar, onCrearCuenta, onVolver, onNoVerificado, aviso 
         </div>
         {aviso && !error && <p className="text-green-400 text-xs leading-snug ml-1">{aviso}</p>}
         {error && <p className="text-amber-400 text-xs leading-snug ml-1">{error}</p>}
+        {enviado && !error && <p className="text-green-400 text-xs leading-snug ml-1">Si la cuenta existe, te enviamos un enlace para crear una contraseña nueva. Revisa tu correo.</p>}
+        <button type="button" disabled={cargando} onClick={olvide}
+          className="self-start ml-1 text-xs text-white/50 underline underline-offset-2 active:text-orange-400">¿Olvidaste tu contraseña?</button>
       </div>
       <div className="space-y-3 shrink-0 towz-fadein" style={{ animationDelay: "200ms" }}>
         <button disabled={!listo || cargando} onClick={() => listo && !cargando && entrar()}

@@ -172,7 +172,7 @@ export const apiCentral = {
   usuariosStaff: () => peticion<UsuarioStaffApi[]>("/usuarios/?rol=superusuario,admin,servicio_cliente,consultor"),
   crearUsuario: (d: Record<string, unknown>) => peticion<UsuarioStaffApi>("/usuarios/", { cuerpo: d }),
   actualizarUsuario: (id: string, d: Record<string, unknown>) => peticion<UsuarioStaffApi>(`/usuarios/${id}/`, { metodo: "PATCH", cuerpo: d }),
-  enlacePassword: (correo: string) => peticion("/auth/olvide-password/", { cuerpo: { correo }, auth: false }),
+  enlacePassword: (correo: string) => peticion("/auth/olvide-password/", { cuerpo: { correo, app: "central" }, auth: false }),
   logs: (q: string, limit = 400) => peticion<LogApi[]>(`/central/logs/?limit=${limit}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
   pagosSocios: () => peticion<PagoSocioApi[]>("/pagos-socios/"),
   generarPagos: (simular: boolean) => peticion<ResumenPagosApi>("/pagos-socios/generar/", { cuerpo: { simular } }),

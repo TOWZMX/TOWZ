@@ -34,6 +34,16 @@ export default function Login({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
     }
   };
 
+  const [avisoOlvido, setAvisoOlvido] = useState(false);
+  const olvide = async () => {
+    const c = correo.trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(c)) { setError("Escribe tu correo arriba y vuelve a tocar «¿Olvidaste tu contraseña?»."); return; }
+    setCargando(true); setError(""); setAvisoOlvido(false);
+    try { await apiCentral.enlacePassword(c); setAvisoOlvido(true); }
+    catch { setError("No se pudo enviar el enlace. Revisa tu conexión e intenta de nuevo."); }
+    finally { setCargando(false); }
+  };
+
   const entrar = async () => {
     setError("");
     setCargando(true);
@@ -178,6 +188,11 @@ export default function Login({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
               </label>
             </div>
             {error && <p className="text-red-400 text-xs bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2">{error}</p>}
+            {avisoOlvido && !error && <p className="text-green-400 text-xs bg-green-500/10 border border-green-500/30 rounded-xl px-3 py-2">Si la cuenta existe, te enviamos un enlace para crear una contraseña nueva. Revisa tu correo.</p>}
+            {hayApi && (
+              <button type="button" onClick={olvide} disabled={cargando}
+                className="text-neutral-400 hover:text-orange-400 text-xs underline underline-offset-2 transition disabled:opacity-40">¿Olvidaste tu contraseña?</button>
+            )}
             <button onClick={entrar} disabled={cargando}
               className="w-full h-13 py-3.5 rounded-2xl bg-orange-600 hover:bg-orange-500 disabled:bg-neutral-800 disabled:text-neutral-500 text-white font-bold text-sm shadow-lg shadow-orange-600/25 active:scale-[0.98] transition">
               {cargando ? "Verificando…" : "Iniciar Sesión"}

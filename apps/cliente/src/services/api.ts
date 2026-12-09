@@ -115,6 +115,7 @@ export const api = {
   registro: (d: { correo: string; password: string; nombre_pila: string; apellidos?: string; telefono?: string }) =>
     peticion("/auth/registro/", { cuerpo: d, auth: false }),
   reenviarConfirmacion: (correo: string) => peticion("/auth/reenviar-confirmacion/", { cuerpo: { correo }, auth: false }),
+  olvidePassword: (correo: string) => peticion("/auth/olvide-password/", { cuerpo: { correo, app: "cliente" }, auth: false }),
   confirmarCorreo: (token: string) => peticion("/auth/confirmar-correo/", { cuerpo: { token }, auth: false }),
   yo: () => peticion<UsuarioApi>("/auth/me/"),
   async logout() {

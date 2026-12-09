@@ -1432,6 +1432,14 @@ function Login({ onEntrar }: { onEntrar: (usuario: Usuario, unidades: UnidadFlot
     onEntrar(u, unidades, passwordUsada);
   };
 
+  const [avisoOlvido, setAvisoOlvido] = useState(false);
+  const olvide = async () => {
+    if (!CORREO_OK.test(correo.trim())) { setError("Escribe tu correo arriba y vuelve a tocar «¿Olvidaste tu contraseña?»"); return; }
+    setEntrando(true); setError(""); setAvisoOlvido(false);
+    try { await apiDrive.olvidePassword(correo.trim().toLowerCase()); setAvisoOlvido(true); }
+    catch { setError("No se pudo enviar el enlace. Revisa tu conexión e intenta de nuevo."); }
+    finally { setEntrando(false); }
+  };
   const entrar = async () => {
     if (!CORREO_OK.test(correo.trim())) { setError("Ingresa un correo válido"); return; }
     setEntrando(true); setError("");
@@ -1491,6 +1499,11 @@ function Login({ onEntrar }: { onEntrar: (usuario: Usuario, unidades: UnidadFlot
         <span className="text-neutral-400 text-xs">Recordar usuario</span>
       </label>
       {error && <div className="text-red-400 text-xs px-1">{error}</div>}
+      {avisoOlvido && !error && <div className="text-green-400 text-xs px-1">Si la cuenta existe, te enviamos un enlace para crear una contraseña nueva. Revisa tu correo.</div>}
+      {hayApi && (
+        <button type="button" onClick={() => void olvide()} disabled={entrando}
+          className="px-1 text-xs text-neutral-400 underline underline-offset-2 active:text-orange-400">¿Olvidaste tu contraseña?</button>
+      )}
       {/* Indicador de build de verificación: confirma que este bundle trae
           horneado el bootstrap ENV del superusuario (no expone la contraseña) */}
       {haySuperusuarioEnv() && (
