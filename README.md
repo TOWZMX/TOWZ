@@ -42,3 +42,4 @@ python manage.py test
 ## Deploy
 
 Railway builds the `Dockerfile`, runs migrations on start, and checks `/api/health/`. Settings come from environment variables (see `.env.example`); outside debug the app refuses to start without `DJANGO_SECRET_KEY` and `DATABASE_URL`. Never commit `.env`.
+- [Demo on Railway](docs/demo.md): variables, demo accounts and the demo story.

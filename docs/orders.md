@@ -51,3 +51,14 @@ Code: `apps/orders/services.py` (rules), `views.py` (endpoints), `pricing.py` (m
 - **Cancellation charges:** for card orders they are captured automatically (`docs/payments.md`). For cash orders they are recorded on the order but not collected: no cash debt for them yet.
 - **Phone orders, assumptions to confirm:** `servicio_cliente` (the call center) may create and quote them and sees the total; cards are not taken by phone (no secure way to take a card number; a payment link is the future option); a phone-only client is not merged into an account automatically when the person registers later (needs a verified phone); the phone match is exact, so a registered account whose phone was saved with spaces will not match; only admins can use manual assignment today (`asignar`), so a `servicio_cliente` dispatcher cannot, which may need to change.
 - **Not built yet:** the viewer portal's orders, push notifications (FCM), license-expiry blocking, and the weekly payouts.
+
+## Offers show the driver's estimated pay
+
+`GET /api/ordenes/ofertas/` adds `payout_operador_estimado`: the order total split with the platform rules, then the fleet owner's directive for the driver (percentage or fixed fee). The real amount is fixed at acceptance. Drive shows it as "Pago estimado".
+
+## Read-only views for Central
+
+- `GET /api/central/unidades/`: every active unit with its last position, status, fleet and driver first name.
+- `GET /api/central/cuentas-efectivo/`: per fleet owner, cash balance, limit, percentage used, suspension flag and the five latest movements.
+
+Both are for admin, superusuario, servicio_cliente and consultor. Other roles get 403.
