@@ -1,19 +1,24 @@
-"""Settings Central's Control Panel edits: rates, surcharge rules and holidays.
+"""Settings Central's Control Panel edits: rates, surcharge rules, holidays and the address book.
 
 Everything the price calculation reads lives here, so a change in Central shows in the next quote.
 Reading is open to admins; changing is for the superuser only (the Panel is superuser-only)."""
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import EsAdminOSuperior, EsSuperusuario
+from apps.accounts.permissions import EsAdminOSuperior, EsStaff, EsSuperusuario
 from apps.audit.service import registrar
-from rest_framework.permissions import SAFE_METHODS, BasePermission
+from apps.core.validators import clabe_validator, rfc_validator
 
-from .models import ConfiguracionGlobal, DiaFestivo, TipoVentana, UnidadTarifa, VentanaRecargo
+from .models import (
+    CAMPOS_AGENDA, ConfiguracionGlobal, DiaFestivo, EntradaAgenda, TipoAgenda, TipoVentana, UnidadTarifa, VentanaRecargo,
+)
 
 
 class LecturaAdminEscrituraSuper(BasePermission):
@@ -221,3 +226,132 @@ class FestivoDetalleView(APIView):
         registrar(request.user, "central", "festivo_eliminado", fecha=str(f.fecha), conmemoracion=f.conmemoracion)
         f.delete()
         return Response(status=204)
+
+
+# ---------------------------------------------------------------- address book
+def _limpiar_extra(tipo: str, extra) -> tuple[dict, str]:
+    """Keep only the fields of this kind of entry; returns (cleaned, error). Empty values are dropped."""
+    if extra in (None, ""):
+        return {}, ""
+    if not isinstance(extra, dict):
+        return {}, "extra_invalido"
+    permitidos = CAMPOS_AGENDA[tipo]
+    limpio = {}
+    for k, v in extra.items():
+        if k not in permitidos:
+            return {}, "campo_no_permitido"
+        v = str(v).strip()
+        if not v:
+            continue
+        if len(v) > 150:
+            return {}, "campo_muy_largo"
+        if k == "RFC":
+            v = v.upper()
+            try:
+                rfc_validator(v)
+            except DjangoValidationError:
+                return {}, "rfc_invalido"
+        if k == "CLABE":
+            try:
+                clabe_validator(v)
+            except DjangoValidationError:
+                return {}, "clabe_invalida"
+        if k == "Tipo" and v.upper() not in ("A", "B", "C", "D"):
+            return {}, "tipo_de_grua_invalido"
+        if k == "Tipo":
+            v = v.upper()
+        limpio[k] = v
+    return limpio, ""
+
+
+def _agenda_json(e: EntradaAgenda):
+    return {"id": str(e.pk), "tipo": e.tipo, "nombre": e.nombre, "contacto": e.contacto, "extra": e.extra,
+            "contactos": e.contactos, "creado": timezone.localtime(e.creado_en).date().isoformat()}
+
+
+class AgendaSerializer(serializers.Serializer):
+    nombre = serializers.CharField(max_length=150)
+    contacto = serializers.CharField(max_length=40)
+    extra = serializers.JSONField(required=False)
+
+
+def _validar_entrada(tipo: str, datos) -> tuple[dict | None, str]:
+    s = AgendaSerializer(data=datos)
+    if not s.is_valid():
+        return None, "datos_invalidos"
+    d = s.validated_data
+    nombre, contacto = d["nombre"].strip(), d["contacto"].strip()
+    if not nombre or not contacto:
+        return None, "datos_invalidos"
+    extra, err = _limpiar_extra(tipo, d.get("extra"))
+    if err:
+        return None, err
+    return {"nombre": nombre, "contacto": contacto, "extra": extra}, ""
+
+
+class PuedeVerAgendaOEditarAdmin(BasePermission):
+    """Anyone in Central reads the address book; admins and the superuser add to it."""
+
+    def has_permission(self, request, view):
+        if request.method in SAFE_METHODS:
+            return EsStaff().has_permission(request, view)
+        return EsAdminOSuperior().has_permission(request, view)
+
+
+def _tipo_valido(tipo: str) -> bool:
+    return tipo in TipoAgenda.values
+
+
+class AgendaView(APIView):
+    permission_classes = [PuedeVerAgendaOEditarAdmin]
+
+    @extend_schema(responses={200: None})
+    def get(self, request, tipo):
+        if not _tipo_valido(tipo):
+            return Response({"codigo": "tipo_de_agenda_invalido"}, status=404)
+        return Response([_agenda_json(e) for e in EntradaAgenda.objects.filter(tipo=tipo, activo=True).order_by("nombre")])
+
+    @extend_schema(request=AgendaSerializer, responses={201: None})
+    def post(self, request, tipo):
+        if not _tipo_valido(tipo):
+            return Response({"codigo": "tipo_de_agenda_invalido"}, status=404)
+        d, err = _validar_entrada(tipo, request.data)
+        if err:
+            return Response({"codigo": err}, status=400)
+        if EntradaAgenda.objects.filter(tipo=tipo, nombre__iexact=d["nombre"], activo=True).exists():
+            return Response({"codigo": "ya_existe"}, status=409)
+        e = EntradaAgenda.objects.create(tipo=tipo, **d)
+        registrar(request.user, "central", "agenda_alta", tipo=tipo, nombre=e.nombre)
+        return Response(_agenda_json(e), status=201)
+
+
+class AgendaImportarView(APIView):
+    """Bulk add: body `{"filas": [{nombre, contacto, extra}, ...]}`. Existing names are skipped; bad rows are reported, the rest are saved."""
+
+    permission_classes = [EsAdminOSuperior]
+    MAX_FILAS = 2000
+
+    @extend_schema(request=None, responses={200: None})
+    def post(self, request, tipo):
+        if not _tipo_valido(tipo):
+            return Response({"codigo": "tipo_de_agenda_invalido"}, status=404)
+        filas = request.data.get("filas") if isinstance(request.data, dict) else None
+        if not isinstance(filas, list) or not filas:
+            return Response({"codigo": "sin_filas"}, status=400)
+        if len(filas) > self.MAX_FILAS:
+            return Response({"codigo": "demasiadas_filas", "maximo": self.MAX_FILAS}, status=400)
+        existentes = {n.lower() for n in EntradaAgenda.objects.filter(tipo=tipo, activo=True).values_list("nombre", flat=True)}
+        nuevas, omitidas, errores = [], 0, []
+        for i, fila in enumerate(filas, start=1):
+            d, err = _validar_entrada(tipo, fila)
+            if err:
+                errores.append({"fila": i, "codigo": err})
+                continue
+            if d["nombre"].lower() in existentes:
+                omitidas += 1
+                continue
+            existentes.add(d["nombre"].lower())
+            nuevas.append(EntradaAgenda(tipo=tipo, **d))
+        EntradaAgenda.objects.bulk_create(nuevas)
+        registrar(request.user, "central", "agenda_importacion", tipo=tipo, agregadas=len(nuevas), omitidas=omitidas, con_error=len(errores))
+        return Response({"agregadas": len(nuevas), "omitidas": omitidas, "errores": errores})

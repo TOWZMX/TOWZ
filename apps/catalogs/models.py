@@ -205,3 +205,41 @@ class ConfiguracionGlobal(models.Model):
     def actual(cls):
         obj, _ = cls.objects.get_or_create(id=1)
         return obj
+
+
+class TipoAgenda(models.TextChoices):
+    PROVEEDORES = "proveedores"
+    ASEGURADORAS = "aseguradoras"
+    DEPENDENCIAS = "dependencias"
+    MUNICIPIOS = "municipios"
+    CORRALONES = "corralones"
+    AGENCIAS = "agencias"
+
+
+# Extra fields each kind of entry may carry (the labels Central shows in its table)
+CAMPOS_AGENDA = {
+    TipoAgenda.PROVEEDORES: ("Unidad", "Placas", "Tipo", "CLABE"),
+    TipoAgenda.ASEGURADORAS: ("RFC", "Empresa"),
+    TipoAgenda.DEPENDENCIAS: ("RFC", "Titular"),
+    TipoAgenda.MUNICIPIOS: ("Alcalde",),
+    TipoAgenda.CORRALONES: ("Dirección",),
+    TipoAgenda.AGENCIAS: ("Marca", "Dirección"),
+}
+
+
+class EntradaAgenda(UUIDModel):
+    """Central's address book: tow providers, insurers, authorities, impound lots and dealerships."""
+
+    tipo = models.CharField(max_length=14, choices=TipoAgenda.choices)
+    nombre = models.CharField(max_length=150)
+    contacto = models.CharField(max_length=40)
+    extra = models.JSONField(default=dict, blank=True)
+    contactos = models.PositiveIntegerField(default=0)  # times Central reached out; reserved for the "most contacted" ranking
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["tipo", "nombre"]
+        verbose_name_plural = "entradas de agenda"
+
+    def __str__(self):
+        return f"{self.get_tipo_display()}: {self.nombre}"

@@ -56,3 +56,10 @@ class VehiculoMaestroAdmin(admin.ModelAdmin):
     list_display = ("marca", "modelo", "segmento", "categoria", "activo")
     list_filter = ("segmento", "activo")
     search_fields = ("marca", "modelo")
+
+
+@admin.register(models.EntradaAgenda)
+class EntradaAgendaAdmin(admin.ModelAdmin):
+    list_display = ("tipo", "nombre", "contacto", "activo")
+    list_filter = ("tipo", "activo")
+    search_fields = ("nombre", "contacto")

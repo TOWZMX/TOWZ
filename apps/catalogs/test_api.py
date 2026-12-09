@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.accounts.models import RolUsuario
 from apps.audit.models import AuditoriaLog
-from apps.catalogs.models import ConfiguracionGlobal, DiaFestivo, UnidadTarifa, VentanaRecargo
+from apps.catalogs.models import ConfiguracionGlobal, DiaFestivo, EntradaAgenda, UnidadTarifa, VentanaRecargo
 from apps.orders.pricing import calcular_precio
 from apps.orders.test_flow import api, usuario
 
@@ -120,3 +120,54 @@ class FestivosTests(PanelBase):
         self.assertEqual(self.adm.post("/api/central/festivos/", {"fecha": "2026-12-26", "conmemoracion": "x"}, format="json").status_code, 403)
         f = DiaFestivo.objects.first() or DiaFestivo.objects.create(fecha="2026-01-01", conmemoracion="Año Nuevo")
         self.assertEqual(self.adm.delete(f"/api/central/festivos/{f.pk}/").status_code, 403)
+
+
+class AgendaTests(PanelBase):
+    def setUp(self):
+        super().setUp()
+        self.cabina = api(usuario("cab@x.com", RolUsuario.SERVICIO_CLIENTE))
+
+    def test_add_and_list_each_kind_with_its_own_fields(self):
+        r = self.adm.post("/api/central/agenda/proveedores/", {"nombre": "Grúas López", "contacto": "8112345678", "extra": {"Unidad": "G-1", "Placas": "ABC123", "Tipo": "b", "CLABE": "002010077777777771"}}, format="json")
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.json()["extra"]["Tipo"], "B")
+        self.adm.post("/api/central/agenda/aseguradoras/", {"nombre": "Seguros Norte", "contacto": "8100000000", "extra": {"RFC": "abc010101ab1", "Empresa": "Seguros Norte SA"}}, format="json")
+        self.assertEqual([e["nombre"] for e in self.cabina.get("/api/central/agenda/proveedores/").json()], ["Grúas López"])
+        self.assertEqual(self.cabina.get("/api/central/agenda/aseguradoras/").json()[0]["extra"]["RFC"], "ABC010101AB1")
+        self.assertEqual(self.cabina.get("/api/central/agenda/municipios/").json(), [])
+
+    def test_invalid_entries_are_refused(self):
+        casos = [
+            ("proveedores", {"nombre": "A", "contacto": "1", "extra": {"CLABE": "123"}}, "clabe_invalida"),
+            ("proveedores", {"nombre": "A", "contacto": "1", "extra": {"Tipo": "Z"}}, "tipo_de_grua_invalido"),
+            ("proveedores", {"nombre": "A", "contacto": "1", "extra": {"RFC": "ABC010101AB1"}}, "campo_no_permitido"),
+            ("aseguradoras", {"nombre": "A", "contacto": "1", "extra": {"RFC": "mal"}}, "rfc_invalido"),
+            ("municipios", {"nombre": "  ", "contacto": "1"}, "datos_invalidos"),
+            ("municipios", {"nombre": "A", "contacto": ""}, "datos_invalidos"),
+            ("municipios", {"nombre": "A", "contacto": "1", "extra": "texto"}, "extra_invalido"),
+        ]
+        for tipo, cuerpo, codigo in casos:
+            r = self.adm.post(f"/api/central/agenda/{tipo}/", cuerpo, format="json")
+            self.assertEqual((r.status_code, r.json()["codigo"]), (400, codigo), cuerpo)
+        self.assertEqual(EntradaAgenda.objects.count(), 0)
+
+    def test_duplicates_unknown_kinds_and_permissions(self):
+        self.adm.post("/api/central/agenda/corralones/", {"nombre": "Corralón Centro", "contacto": "1"}, format="json")
+        r = self.adm.post("/api/central/agenda/corralones/", {"nombre": "corralón centro", "contacto": "2"}, format="json")
+        self.assertEqual((r.status_code, r.json()["codigo"]), (409, "ya_existe"))
+        self.assertEqual(self.adm.get("/api/central/agenda/otros/").status_code, 404)
+        self.assertEqual(self.cabina.post("/api/central/agenda/corralones/", {"nombre": "X", "contacto": "1"}, format="json").status_code, 403)
+        self.assertEqual(api(usuario("cli@x.com", RolUsuario.CLIENTE)).get("/api/central/agenda/corralones/").status_code, 403)
+
+    def test_bulk_import_adds_new_skips_existing_and_reports_bad_rows(self):
+        self.adm.post("/api/central/agenda/agencias/", {"nombre": "Auto Norte", "contacto": "1"}, format="json")
+        filas = [{"nombre": "Auto Norte", "contacto": "9"}, {"nombre": "Auto Sur", "contacto": "2", "extra": {"Marca": "Nissan", "Dirección": "Av. 1"}},
+                 {"nombre": "auto sur", "contacto": "3"}, {"nombre": "", "contacto": "4"}, {"nombre": "Auto Este", "contacto": "5", "extra": {"CLABE": "1"}}]
+        r = self.adm.post("/api/central/agenda/agencias/importar/", {"filas": filas}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual((r.json()["agregadas"], r.json()["omitidas"]), (1, 2))
+        self.assertEqual([(e["fila"], e["codigo"]) for e in r.json()["errores"]], [(4, "datos_invalidos"), (5, "campo_no_permitido")])
+        self.assertEqual(EntradaAgenda.objects.filter(tipo="agencias").count(), 2)
+        self.assertEqual(self.adm.post("/api/central/agenda/agencias/importar/", {"filas": []}, format="json").status_code, 400)
+        self.assertEqual(self.cabina.post("/api/central/agenda/agencias/importar/", {"filas": filas}, format="json").status_code, 403)
+        self.assertTrue(AuditoriaLog.objects.filter(accion="agenda_importacion").exists())
