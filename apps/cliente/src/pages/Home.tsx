@@ -597,7 +597,7 @@ export default function Home() {
             )}
             {(step === "tracking" || saliente === "tracking") && (
               <div className={`absolute inset-0 flex flex-col ${saliente === "tracking" ? "z-[590] towz-xfade-out pointer-events-none" : ""} ${step === "tracking" && saliente ? "z-[610] towz-xfade-in" : step === "tracking" ? "z-[600]" : ""}`}>
-                <Tracking km={km} min={ruta?.min ?? 0} quote={quote} tipo={tipo}
+                <Tracking km={km} min={ruta?.min ?? 0} quote={{ total: Number(ordenServidor?.total_final ?? quote.total) }} tipo={tipo}
                   origen={origen} destino={destino} fase={fase} casetas={casetas}
                   onCancelar={() => setCancelando(true)}
                   onAbrirChat={null} chatNoLeidos={0}
