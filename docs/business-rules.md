@@ -127,7 +127,9 @@ Handled by the `admin` role. All actions are logged in `auditoria_logs`.
 - All external service accounts are registered under the development company, with `@towz.mx` mailboxes (`confirma`, `facturacion`, `ayuda`, `soporte` and an administrative one). The manager owns the domain and Railway. We own GitHub and Google Play.
 - The 12-table TypeScript schema, updated with these decisions, is the single source of truth for the PostgreSQL migrations and APIs. No SQL dump exists.
 
-## 11. Changes this forces on the front ends (need the manager's written approval, Q10)
+## 11. Changes this forces on the front ends (approved by the manager on 8 December 2026, Q10)
+
+The approval was relayed by Raquel; keep the manager's written message with the project records. Anything outside this list needs a new approval.
 
 - Cliente: remove the ×1.30 markup and the flat ×1.25 surcharge; use the backend price. Stop creating orders with zero payout amounts.
 - Cliente and Drive: photos at 1:1, 1500 × 1500, JPEG 0.4.

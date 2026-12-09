@@ -50,4 +50,4 @@ Status: December 2026. Revisit when development starts.
 
 ## 7. Open with the manager (see the manager document)
 
-The manager has answered the questions; the official rules are in `docs/business-rules.md`. Still open: toll billing wording, 2027 to 2029 holiday data, whose RFC the PAC account uses (CSD belongs to Grúa Zavala), mailbox hosting provider, and the manager's written approval for each front-end change (Q10).
+The manager has answered the questions; the official rules are in `docs/business-rules.md`. Still open: toll billing wording, 2027 to 2029 holiday data, whose RFC the PAC account uses (CSD belongs to Grúa Zavala), mailbox hosting provider. The front-end change list (section 11 of the business rules) was approved on 8 December 2026 (Q10).
