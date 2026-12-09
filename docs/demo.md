@@ -74,3 +74,18 @@ the order with its split ($742.50 owner, $227.70 TOWZ, $19.80 API reserve of $99
 
 - Cliente's completion screen says a PDF receipt was emailed. No email is sent yet.
 - Central's order detail rounds each share to whole pesos, so the lines appear to add to $991.
+
+## Card trip (verified on staging, 9 Dec 2026)
+
+In Cliente: profile -> payment method "Credito o Debito" (the option appears only when `GET /api/pagos/config/` says the
+server can charge cards). On "Iniciar mi TOWZ" a card window asks for the card; Conekta.js turns it into a single-use
+token and only the token reaches our server. Test card: `4242 4242 4242 4242`, any future date, any CVV (Conekta's
+published test Visa; staging uses test keys).
+
+Result on staging: the card price is $900 (no cash surcharge; cash is $990), the order was created with payment state
+`preautorizado`, the trip ran as usual, and on completion the state became `capturado`. Split of the $900:
+$675.00 owner (of which $270 driver), $207.00 TOWZ, $18.00 API reserve. The owner's cash account did not change
+(a card trip creates no cash debt).
+
+Not covered: a declined card (use Conekta's decline test card to see the message), saved cards (a token is single-use,
+so the card is asked for at each request; the profile's "Agregar" button still shows the old placeholder text), 3-D Secure.
