@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { api, ApiError, tokens, EVENTO_SESION_EXPIRADA } from "../services/api";
+import { api, ApiError, tokens, EVENTO_SESION_EXPIRADA, hayApi } from "../services/api";
 import type { OrdenApi } from "../services/api";
 import { MapPin, Navigation, Clock, Share2, Star, ChevronLeft, ChevronRight, Truck, CheckCircle2, Crosshair, Search, FileText, Radar, Loader2, Car, Tractor, TrainFront, BadgeCheck, CreditCard, Banknote, Pencil, History, AlertTriangle, X, ClipboardList, Camera, PenLine, UserRound, Mail, Lock, Eye, EyeOff, Building2, Landmark, ShieldCheck, Route as IconoRuta } from "lucide-react";
 import MapView from "../components/MapView";
@@ -2124,10 +2124,16 @@ function PerfilUsuario({ rfc, onGuardarRfc, cuenta, onActualizarCuenta, foto, on
           <div className="flex items-center gap-3 rounded-xl px-4 h-14 bg-neutral-800 border border-orange-900/50">
             <span className="w-6 h-6 flex items-center justify-center shrink-0 text-orange-500"><CreditCard className="w-5 h-5" /></span>
             <span className="text-white text-sm font-semibold flex-1">Crédito o Débito</span>
-            <button onClick={() => setAgregandoTarjeta(true)}
-              className="text-xs font-bold w-[104px] py-1.5 rounded-full transition active:scale-95 text-center shrink-0 bg-orange-500 text-neutral-950">
-              Agregar
-            </button>
+            {hayApi ? (
+              /* Con servidor la tarjeta se captura al pedir (token de un solo uso). Guardarla queda pendiente con la gerencia:
+                 no se muestra un botón que no hace nada. */
+              <span className="text-[11px] text-neutral-400 text-right shrink-0 leading-tight w-[104px]">Se captura al pedir</span>
+            ) : (
+              <button onClick={() => setAgregandoTarjeta(true)}
+                className="text-xs font-bold w-[104px] py-1.5 rounded-full transition active:scale-95 text-center shrink-0 bg-orange-500 text-neutral-950">
+                Agregar
+              </button>
+            )}
           </div>
           )}
         </div>

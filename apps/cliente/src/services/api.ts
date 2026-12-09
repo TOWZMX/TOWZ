@@ -7,6 +7,7 @@
    ===================================================================================== */
 
 const BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? "").replace(/\/+$/, "");
+export const hayApi = BASE.length > 0;
 const K_ACCESS = "towz_access";
 const K_REFRESH = "towz_refresh";
 export const EVENTO_SESION_EXPIRADA = "towz:sesion-expirada";
