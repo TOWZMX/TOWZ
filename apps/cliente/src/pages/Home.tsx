@@ -449,6 +449,21 @@ export default function Home() {
     window.addEventListener(EVENTO_SESION_EXPIRADA, salir);
     return () => window.removeEventListener(EVENTO_SESION_EXPIRADA, salir);
   }, []);
+  // Sesión guardada: al abrir la app con tokens del servidor se recupera la cuenta y se sigue;
+  // si el servidor ya no los acepta, se borran y se vuelve al login (nunca se queda en el splash)
+  useEffect(() => {
+    if (step !== "splash") return;
+    let vivo = true;
+    api.yo().then(u => {
+      if (!vivo) return;
+      const datos = { correo: u.correo, telefono: u.telefono, metodo: "correo" as const,
+        nombre: `${u.nombre_pila} ${u.apellidos}`.trim(), rfc: u.rfc_facturacion || null };
+      setCuenta(datos); localStorage.setItem("towz_cuenta_datos", JSON.stringify(datos));
+      if (datos.rfc) setRfc(datos.rfc);
+      setSesion(true); setStep("permiso");
+    }).catch(() => { if (!vivo) return; tokens.borrar(); setStep("login"); });
+    return () => { vivo = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Enlace de confirmación de correo (?token= en /confirmar)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
