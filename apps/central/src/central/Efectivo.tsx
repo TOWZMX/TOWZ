@@ -4,10 +4,10 @@
 import { useEffect, useState } from "react";
 import { Wallet, AlertTriangle } from "lucide-react";
 import { ApiError, apiCentral, type CuentaEfectivoApi } from "../services/api";
-import { mxn } from "./datos";
+import { mxnExacto as mxn } from "./datos";
 
 const TIPO: Record<string, string> = {
-  cobro_efectivo: "Cobro en efectivo", pago_socio: "Pago al socio", pago_a_towz: "Pago a TOWZ", ajuste: "Ajuste", liquidacion: "Liquidación",
+  cobro_efectivo: "Cobro en efectivo", pago_socio: "Pago al socio", pago_a_towz: "Pago a TOWZ", ajuste: "Ajuste", liquidacion: "Depósito del socio", compensacion_payout: "Descontado del pago semanal",
 };
 
 export default function Efectivo() {
