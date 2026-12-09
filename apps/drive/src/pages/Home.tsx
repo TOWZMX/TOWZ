@@ -2,13 +2,13 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { MapPin, Navigation, Star, ChevronDown, ChevronLeft, Wrench, Truck, CheckCircle2, Loader2, Fuel, Eye, EyeOff, Camera, PenLine, UserRound, Mail, Lock, LogOut, Fingerprint, Trash2, Clock, ClipboardList, AlertTriangle, ChevronRight, RotateCcw, ShieldCheck, X, Crosshair, Plus, Minus, XCircle } from "lucide-react";
 import MapView from "../components/MapView";
 import type { LatLng } from "../components/MapView";
-import { MARCAS, categoriasDe, modelosDe, aniosDe, tipoDetalladoDe, MARCAS_INDUSTRIAL, categoriasIndustrialDe, modelosIndustrialDe, infoIndustrialDe, esCatalogoIndustrial, type TipoGrua } from "../data/vehiculos";
+import { MARCAS, cargarCatalogoServidor, useCatalogoVehiculos, categoriasDe, modelosDe, aniosDe, tipoDetalladoDe, MARCAS_INDUSTRIAL, categoriasIndustrialDe, modelosIndustrialDe, infoIndustrialDe, esCatalogoIndustrial, type TipoGrua } from "../data/vehiculos";
 import ChatFlotante, { BotonChat } from "../components/ChatFlotante";
 import { useChat, chipsParaFase } from "../utils/chatComun";
 import { beepLlegada, beepNotificacion } from "../utils/vozNavegacion";
 import { iniciarNotificaciones, notificar } from "../utils/notificaciones";
 import { AGENCIAS_NL, CORRALONES_PRIVADOS, MUNICIPIOS_NL, DEPENDENCIAS_GOBIERNO, ASEGURADORAS_NL, COLORES, RAZONES, RAZONES_CANCELACION } from "../data/listasCentral";
-import { apiDrive, hayApi } from "../services/api";
+import { apiDrive, hayApi, esDocumentosVencidos, mensajeDocumentosVencidos, textoDocumento } from "../services/api";
 import { db, auth, realtime, validarSchema, leerCentralCfg, guardarSesion, API_URL, bootstrapSuperusuario, haySuperusuarioEnv, cargarBootstrapRuntime } from "../services/towzStorage";
 /* ⚠ SEED DEMO ***TEMPORAL*** — borrar import + llamada al terminar la revisión
    (ver instrucciones en src/services/seedDemoTemporal.ts) */
@@ -986,6 +986,8 @@ export default function Home() {
 
   /* Guardia ZERO-MOCK: las pantallas de viaje solo existen con una Orden real;
      si la orden desaparece (cancelación externa) se regresa al mapa */
+  /* Catálogo de vehículos que edita Central: se baja al iniciar sesión (sin servidor o si falla, se usa el empotrado) */
+  useEffect(() => { if (usuario) void cargarCatalogoServidor(); }, [usuario]);
   useEffect(() => {
     if (viajeActivo && !viaje && paso !== "mapa" && paso !== "splash" && paso !== "login") irConCrossfade("mapa");
   }, [viajeActivo, viaje, paso]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1014,10 +1016,22 @@ export default function Home() {
         if (u.rol === "socio_flotilla" || u.rol === "superusuario") { setModoSocio(true); return; }
         irConCrossfade("mapa"); // MODO B (operador en campo)
       }} />;
-      case "mapa": return <MapaPrincipal posicion={posicion} disponible={disponible} setDisponible={(v) => {
+      case "mapa": return <MapaPrincipal posicion={posicion} disponible={disponible} setDisponible={async (v) => {
+        /* Documentos vencidos: el servidor niega Disponible; aquí se avisa y se vuelve a No Disponible */
+        if (v && unidad?.bloqueada_por_documentos) { setAvisoCancelacion(mensajeDocumentosVencidos(null)); return; }
         setDisponible(v);
         // Contrato: el toggle actualiza unidades_flotilla.estatus_operativo y notifica por realtime
-        if (unidad) void db.unidades.actualizarEstatus(unidad.id, v ? "disponible" : "desconectado");
+        if (unidad) {
+          try { await db.unidades.actualizarEstatus(unidad.id, v ? "disponible" : "desconectado"); }
+          catch (e) {
+            if (esDocumentosVencidos(e)) {
+              setDisponible(false);
+              setAvisoCancelacion(mensajeDocumentosVencidos(e));
+              if (usuario) void db.unidades.listarPorOperador(usuario.id).then(setUnidades).catch(() => { /* conserva lo que ya hay */ });
+              return;
+            }
+          }
+        }
         sync.evento(v ? "operador_disponible" : "operador_no_disponible");
       }} viajeActivo={viajeActivo} unidad={unidad} />;
       case "solicitud": if (!viaje) return null; return <Solicitud viaje={viaje} rutaOrigen={rutaOrigen} rutaServicio={rutaServicio}
@@ -1028,8 +1042,14 @@ export default function Home() {
             await db.ordenes.actualizarEstatus(viaje.ordenId, "en_origen", { ts_aceptacion: new Date().toISOString() });
             sync.evento("orden_en_origen");
             irConCrossfade("navOrigen");
-          } catch {
-            setAvisoCancelacion("Otra unidad ya tomó esta solicitud.");
+          } catch (e) {
+            if (esDocumentosVencidos(e)) {
+              setDisponible(false);
+              setAvisoCancelacion(mensajeDocumentosVencidos(e));
+              if (usuario) void db.unidades.listarPorOperador(usuario.id).then(setUnidades).catch(() => { /* conserva lo que ya hay */ });
+            } else {
+              setAvisoCancelacion("Otra unidad ya tomó esta solicitud.");
+            }
             reiniciarViaje();
             irConCrossfade("mapa");
           }
@@ -1590,7 +1610,7 @@ function Login({ onEntrar }: { onEntrar: (usuario: Usuario, unidades: UnidadFlot
 
 /* ================= 2. MAPA PRINCIPAL (disponibilidad) ================= */
 function MapaPrincipal({ posicion, disponible, setDisponible, viajeActivo, unidad }: {
-  posicion: LatLng | null; disponible: boolean; setDisponible: (v: boolean) => void;
+  posicion: LatLng | null; disponible: boolean; setDisponible: (v: boolean) => void | Promise<void>;
   viajeActivo: boolean; unidad?: UnidadFlotilla;
 }) {
   const [confirmando, setConfirmando] = useState(false); // confirmación Disponible → No Disponible
@@ -1624,15 +1644,26 @@ function MapaPrincipal({ posicion, disponible, setDisponible, viajeActivo, unida
                 : <TextoCarrusel texto="Cambia a Disponible para iniciar" clase="text-neutral-300 text-xs font-semibold" />}
         </div>
       </div>
+      {/* Avisos de documentos (licencia, póliza, tarjeta de circulación) que manda el servidor */}
+      {!viajeActivo && unidad && (unidad.documentos?.length ?? 0) > 0 && (
+        <div className="absolute top-[88px] left-5 right-5 z-[690] rounded-xl px-4 py-2.5 shadow-xl border bg-amber-950/95 border-amber-700/60">
+          <div className="text-amber-200 text-[11px] font-bold mb-0.5">
+            {unidad.bloqueada_por_documentos ? "Documentos vencidos: no puedes ponerte disponible" : "Documentos por vencer"}
+          </div>
+          {(unidad.documentos ?? []).slice(0, 3).map(d => (
+            <div key={d.documento} className="text-amber-100/90 text-[11px] leading-snug">{textoDocumento(d)}</div>
+          ))}
+        </div>
+      )}
       {/* Botón flotante de DISPONIBILIDAD tipo taxi — NO visible durante viaje
           activo; exige GPS real y unidad asignada (contrato) */}
       {!viajeActivo && (
         <div className="absolute bottom-5 left-5 right-5 z-[700]">
           <button onClick={() => disponible ? setConfirmando(true) : setDisponible(true)}
-            disabled={!disponible && (!posicion || !unidad)}
+            disabled={!disponible && (!posicion || !unidad || !!unidad.bloqueada_por_documentos)}
             className={`${BTN} ${disponible ? "bg-green-600 text-white" : "bg-neutral-700 text-neutral-300"} shadow-xl disabled:opacity-40`}>
             <span className={`w-3 h-3 rounded-full ${disponible ? "bg-white animate-pulse" : "bg-neutral-500"}`} />
-            {disponible ? "Estoy Disponible" : "No Disponible"}
+            {disponible ? "Estoy Disponible" : unidad?.bloqueada_por_documentos ? "Documentos vencidos" : "No Disponible"}
           </button>
         </div>
       )}
@@ -2217,6 +2248,7 @@ function FormManiobra({ operadorNombre, viaje, tipoGrua = "A", datos, onCambiar,
   onCambiar: (d: DatosManiobra) => void; onSiguiente: () => void; onVolver: () => void;
 }) {
   const [ddAbierto, setDdAbierto] = useState<string | null>(null); // dropdown abierto único
+  useCatalogoVehiculos(); // se repinta si llega el catálogo del servidor con el formulario abierto
   const { marca, tipoVehiculo, modelo, anio, placas, color, colorOtro, nombreCliente, telefonoCliente,
     agente, agenteNombre, agentePlaca, razones, destinoTipo, destinoDetalle, destinoExtra } = datos;
   const set = (cambios: Partial<DatosManiobra>) => onCambiar({ ...datos, ...cambios });

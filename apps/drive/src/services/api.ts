@@ -100,7 +100,10 @@ export type UsuarioApi = {
   organizacion: string | null; permiso_facturacion: boolean; es_operador_activo: boolean;
   licencia_numero: string; licencia_vigencia: string | null; requiere_cambio_password: boolean;
 };
+/** Aviso de documento (licencia, póliza, tarjeta de circulación) que manda el servidor */
+export type DocumentoAviso = { documento: string; etiqueta: string; vence: string | null; dias: number | null; estado: "vigente" | "por_vencer" | "vencido" | "sin_fecha" };
 export type UnidadApi = {
+  documentos?: DocumentoAviso[]; bloqueada_por_documentos?: boolean;
   id: string; numero_economico: string; tipo_unidad: string; marca_modelo_anio: string; placas: string; foto_url: string;
   estatus_operativo: string; lat: string | null; lng: string | null; velocidad_kmh: number | null; ultimo_ping_ts: string | null;
 };
@@ -111,6 +114,22 @@ export type OrdenOperadorApi = {
   total_final: string; payout_operador_monto: string | null; payout_operador_estimado?: string; foto_contexto_cliente_url: string;
   cliente_info: { nombre_pila: string }; unidad?: string; distancia_a_origen_km?: number;
 };
+
+export const esDocumentosVencidos = (e: unknown): boolean => e instanceof ApiError && e.codigo === "documentos_vencidos";
+const fechaCorta = (iso: string | null) => (iso ? new Date(iso + "T12:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" }) : "");
+/** Texto en español para un aviso de documento */
+export function textoDocumento(d: DocumentoAviso): string {
+  if (d.estado === "vencido") return `${d.etiqueta}: venció el ${fechaCorta(d.vence)}.`;
+  if (d.estado === "sin_fecha") return `${d.etiqueta}: no tiene fecha de vigencia registrada.`;
+  const n = d.dias ?? 0;
+  return `${d.etiqueta}: vence ${n <= 0 ? "hoy" : n === 1 ? "mañana" : `en ${n} días`} (${fechaCorta(d.vence)}).`;
+}
+/** Mensaje cuando el servidor niega Disponible o aceptar por documentos vencidos */
+export function mensajeDocumentosVencidos(e: unknown): string {
+  const docs = ((e instanceof ApiError ? (e.detalle as { documentos?: DocumentoAviso[] } | undefined)?.documentos : undefined) ?? []).filter(d => d.estado === "vencido" || d.estado === "sin_fecha");
+  const lista = docs.length ? ` ${docs.map(textoDocumento).join(" ")}` : "";
+  return `No puedes ponerte disponible ni aceptar servicios con documentos vencidos.${lista} Renuévalos con tu Socio de Flotilla.`;
+}
 
 export const apiDrive = {
   olvidePassword: (correo: string) => peticion("/auth/olvide-password/", { cuerpo: { correo, app: "drive" }, auth: false }),

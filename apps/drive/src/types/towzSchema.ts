@@ -83,6 +83,9 @@ export interface UnidadFlotilla {
   lng?: number;
   velocidad_kmh?: number;
   ultimo_ping_ts?: string;
+  /** Avisos de documentos que manda el servidor (licencia, póliza, tarjeta de circulación) */
+  documentos?: import("../services/api").DocumentoAviso[];
+  bloqueada_por_documentos?: boolean;
 }
 
 // TABLA 4: ordenes

@@ -25,8 +25,10 @@
    █  del formulario de maniobra se recalcula sola.                                  █
    ██████████████████████████████████████████████████████████████████████████████████
 ===================================================================================== */
+import { useSyncExternalStore } from "react";
 import catalogoCivil from "./vehiculos.json";
 import catalogoIndustrial from "./vehiculosIndustrial.json";
+import { peticion, hayApi } from "../services/api";
 
 export type Vehiculo = { marca: string; modelo: string; categoria: string; desde: number; hasta: number; tipo?: string };
 export type VehiculoIndustrial = { marca: string; modelo: string; categoria: string; tipoDetallado: string; rodaje: string; peso: string };
@@ -34,8 +36,18 @@ export type VehiculoIndustrial = { marca: string; modelo: string; categoria: str
    ligero (catálogo CIVIL); C/D = unidad industrial (catálogo INDUSTRIAL) */
 export type TipoGrua = "A" | "B" | "C" | "D";
 
-const CIVIL = catalogoCivil as Vehiculo[];
-const INDUSTRIAL = catalogoIndustrial as VehiculoIndustrial[];
+/* Renglón civil ya con la lista de años expandida (los del servidor pueden no ser consecutivos) */
+type FilaCivil = { marca: string; modelo: string; categoria: string; anios: number[]; tipo?: string };
+const expandir = (v: Vehiculo): FilaCivil => {
+  const anios: number[] = [];
+  for (let a = v.desde; a <= v.hasta; a++) anios.push(a);
+  return { marca: v.marca, modelo: v.modelo, categoria: v.categoria, anios, tipo: v.tipo };
+};
+
+/* Los catálogos EMPOTRADOS (los JSON) son el respaldo: sin servidor, o si el servidor falla, se usan ellos.
+   Con servidor, `cargarCatalogoServidor()` los reemplaza por el catálogo que edita Central. */
+let CIVIL: FilaCivil[] = (catalogoCivil as Vehiculo[]).map(expandir);
+let INDUSTRIAL: VehiculoIndustrial[] = catalogoIndustrial as VehiculoIndustrial[];
 
 const cmp = (a: string, b: string) => a.localeCompare(b, "es");
 
@@ -45,8 +57,9 @@ export const esCatalogoIndustrial = (tipoGrua: string | undefined): boolean =>
 
 /* ================= CIVIL (grúas A/B) ================= */
 
-/* TODAS las marcas del catálogo civil, en orden alfabético (español) */
-export const MARCAS: string[] = [...new Set(CIVIL.map(v => v.marca))].sort(cmp);
+/* TODAS las marcas del catálogo civil, en orden alfabético (español).
+   `let` exportado: al llegar el catálogo del servidor se recalcula y los importadores ven el valor nuevo */
+export let MARCAS: string[] = [...new Set(CIVIL.map(v => v.marca))].sort(cmp);
 
 /* Categorías que EXISTEN para la marca seleccionada (alfabético) */
 export const categoriasDe = (marca: string): string[] =>
@@ -56,14 +69,14 @@ export const categoriasDe = (marca: string): string[] =>
 export const modelosDe = (marca: string, categoria: string): string[] =>
   [...new Set(CIVIL.filter(v => v.marca === marca && v.categoria === categoria).map(v => v.modelo))].sort(cmp);
 
-/* Años en que ese modelo estuvo disponible: UNIÓN de los rangos `desde..hasta`
-   de todas las filas que coincidan marca+categoría+modelo, descendente (más nuevo
-   primero). `hasta = 2026` significa "a la fecha". SOLO catálogo civil. */
+/* Años en que ese modelo estuvo disponible: UNIÓN de los años de todas las filas
+   que coincidan marca+categoría+modelo, descendente (más nuevo primero).
+   SOLO catálogo civil. */
 export const aniosDe = (marca: string, categoria: string, modelo: string): number[] => {
   const anios = new Set<number>();
   for (const v of CIVIL) {
     if (v.marca !== marca || v.categoria !== categoria || v.modelo !== modelo) continue;
-    for (let a = v.desde; a <= v.hasta; a++) anios.add(a);
+    for (const a of v.anios) anios.add(a);
   }
   return [...anios].sort((a, b) => b - a);
 };
@@ -71,7 +84,7 @@ export const aniosDe = (marca: string, categoria: string, modelo: string): numbe
 /* ================= INDUSTRIAL (grúas C/D) ================= */
 
 /* Marcas del catálogo industrial (alfabético) */
-export const MARCAS_INDUSTRIAL: string[] = [...new Set(INDUSTRIAL.map(v => v.marca))].sort(cmp);
+export let MARCAS_INDUSTRIAL: string[] = [...new Set(INDUSTRIAL.map(v => v.marca))].sort(cmp);
 
 /* Familias/categorías que EXISTEN para la marca industrial (alfabético) */
 export const categoriasIndustrialDe = (marca: string): string[] =>
@@ -87,6 +100,50 @@ export const infoIndustrialDe = (marca: string, categoria: string, modelo: strin
   const v = INDUSTRIAL.find(x => x.marca === marca && x.categoria === categoria && x.modelo === modelo);
   return v ? { rodaje: v.rodaje, peso: v.peso, tipoDetallado: v.tipoDetallado } : null;
 };
+
+/* ================= Catálogo del servidor (Central lo edita) ================= */
+
+type FilaServidor = {
+  segmento: "civil" | "industrial"; marca: string; modelo: string; categoria: string;
+  desde?: number | null; hasta?: number | null; anios?: number[]; rodaje?: string; peso_ton?: string | number | null; activo?: boolean;
+};
+
+let version = 0;
+const oyentes = new Set<() => void>();
+const avisar = () => { version++; oyentes.forEach(f => f()); };
+
+function aplicarServidor(filas: FilaServidor[]) {
+  const activas = filas.filter(f => f.activo !== false);
+  const civil: FilaCivil[] = activas.filter(f => f.segmento === "civil").map(f => ({
+    marca: f.marca, modelo: f.modelo, categoria: f.categoria,
+    anios: f.anios?.length ? f.anios : (f.desde && f.hasta ? Array.from({ length: f.hasta - f.desde + 1 }, (_, i) => f.desde! + i) : []),
+  }));
+  const industrial: VehiculoIndustrial[] = activas.filter(f => f.segmento === "industrial").map(f => ({
+    marca: f.marca, modelo: f.modelo, categoria: f.categoria, tipoDetallado: f.categoria,
+    rodaje: f.rodaje ?? "", peso: f.peso_ton != null && f.peso_ton !== "" ? `${Number(f.peso_ton)} t` : "",
+  }));
+  /* Un servidor sin renglones de un segmento no borra el respaldo de ese segmento */
+  if (civil.length) { CIVIL = civil; MARCAS = [...new Set(CIVIL.map(v => v.marca))].sort(cmp); }
+  if (industrial.length) { INDUSTRIAL = industrial; MARCAS_INDUSTRIAL = [...new Set(INDUSTRIAL.map(v => v.marca))].sort(cmp); }
+  avisar();
+}
+
+let cargando: Promise<boolean> | null = null;
+/** Descarga el catálogo del servidor (si hay servidor). true = se usó el del servidor; false = se queda el empotrado */
+export function cargarCatalogoServidor(): Promise<boolean> {
+  if (!hayApi) return Promise.resolve(false);
+  if (cargando) return cargando;
+  cargando = peticion<FilaServidor[] | { results: FilaServidor[] }>("/catalogos/vehiculos/")
+    .then(r => { const filas = Array.isArray(r) ? r : r?.results ?? []; if (!filas.length) return false; aplicarServidor(filas); return true; })
+    .catch(() => false)
+    .finally(() => { cargando = null; });
+  return cargando;
+}
+
+/** Hace que el componente se vuelva a pintar cuando llega el catálogo del servidor */
+export function useCatalogoVehiculos(): number {
+  return useSyncExternalStore(f => { oyentes.add(f); return () => { oyentes.delete(f); }; }, () => version);
+}
 
 /* ================= Comunes ================= */
 

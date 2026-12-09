@@ -20,7 +20,7 @@
    ========================================================================== */
 
 import { SCHEMA_VERSION } from "../types/towzSchema";
-import { apiDrive, hayApi, ApiError } from "./api";
+import { apiDrive, hayApi, ApiError, esDocumentosVencidos } from "./api";
 import type { UsuarioApi, UnidadApi, OrdenOperadorApi } from "./api";
 import type {
   Organizacion, Usuario, UnidadFlotilla, Orden, ManiobraEvidencia,
@@ -60,6 +60,7 @@ function unidadDesdeApi(u: UnidadApi, usuarioId: string, organizacionId?: string
     estatus_operativo: u.estatus_operativo as UnidadFlotilla["estatus_operativo"],
     lat: u.lat ? Number(u.lat) : undefined, lng: u.lng ? Number(u.lng) : undefined,
     velocidad_kmh: u.velocidad_kmh ?? undefined, ultimo_ping_ts: u.ultimo_ping_ts ?? undefined,
+    documentos: u.documentos ?? [], bloqueada_por_documentos: u.bloqueada_por_documentos ?? false,
   };
 }
 /** Una oferta del servidor llega a la máquina de pasos como orden "asignada" (nombre que ya entiende Drive) */
@@ -320,7 +321,8 @@ export const db = {
       if (hayApi) {
         // Los estatus en_ruta_* y en_maniobra los pone el servidor al avanzar la orden; aquí solo los que decide el conductor
         if (["disponible", "desconectado", "pausa_combustible", "pausa_tecnica", "falla"].includes(estatus)) {
-          try { await apiDrive.estatusUnidad(id, estatus); } catch { /* la orden activa puede impedirlo; el servidor manda */ }
+          try { await apiDrive.estatusUnidad(id, estatus); }
+          catch (e) { if (esDocumentosVencidos(e)) throw e; /* la orden activa puede impedirlo; el servidor manda */ }
         }
         return;
       }
