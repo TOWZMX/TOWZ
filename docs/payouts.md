@@ -40,8 +40,16 @@ Errors carry a stable `codigo`, as elsewhere.
 
 ## Command (for a weekly scheduled job)
 `python manage.py generar_pagos_semanales [--fecha YYYY-MM-DD] [--simular]`
-Running it twice for the same period does nothing the second time. Not scheduled yet: on Railway it would be a
-cron service that runs this on the payout day.
+Running it twice for the same period does nothing the second time, so a cron that fires twice, or a manual run after it, is harmless.
+
+**Scheduling on Railway (needs a person in the Railway project, once):**
+1. In the TOWZ project, add a new service from the same `rzc96/towz-backend` repo and name it `towz-pagos-semanales`.
+2. Settings, Deploy, **Custom Start Command**: `python manage.py generar_pagos_semanales`.
+3. Settings, **Cron Schedule**: `0 14 * * 1` (Mondays at 14:00 UTC, 8:00 in Monterrey).
+4. Give it the same variables as the backend (use Railway variable references to the backend service, or copy `DATABASE_URL`, `SECRET_KEY` and the rest).
+5. The service starts, runs the command and stops. Each run shows in its Deployments logs. In Central, **Pagos** then lists the new payouts as "Por enviar", ready for the SPEI transfer and its tracking key.
+
+A Monday run creates the payouts but moves no money: someone still sends the transfer and records the key. Owners without a CLABE and refunded trips are listed in the run's log and in the Pagos tab, not paid.
 
 ## Decisions to confirm with the manager
 1. **Refunded card trips** are left out and counted as "en revisión" in the summary, for someone to look at by hand.
