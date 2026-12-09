@@ -103,7 +103,10 @@ class ProveedorFacturapi:
         return r
 
     def timbrar(self, s: SolicitudCfdi) -> ResultadoTimbrado:
+        from .models import ConfiguracionFiscal
+
         r = s.receptor
+        fiscal = ConfiguracionFiscal.actual()  # edited by the superuser in Central; the environment only seeds the first row
         cuerpo = {
             "customer": {
                 "legal_name": r.razon_social, "tax_id": r.rfc, "tax_system": r.regimen_fiscal,
@@ -113,8 +116,8 @@ class ProveedorFacturapi:
             "items": [{
                 "quantity": 1,
                 "product": {
-                    "description": s.descripcion, "product_key": settings.CFDI_CLAVE_PROD_SERV, "unit_key": settings.CFDI_CLAVE_UNIDAD,
-                    "price": float(s.total), "tax_included": settings.CFDI_PRECIO_INCLUYE_IVA,
+                    "description": s.descripcion, "product_key": fiscal.clave_prod_serv, "unit_key": fiscal.clave_unidad,
+                    "price": float(s.total), "tax_included": fiscal.precio_incluye_iva,
                 },
             }],
             "use": r.uso_cfdi, "payment_form": s.forma_pago, "payment_method": s.metodo_pago,

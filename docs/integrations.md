@@ -52,6 +52,8 @@ Facturapi adapter written from its public documentation. Endpoints:
 
 Variables: `CFDI_PROVEEDOR` = `facturapi` (or `falso` for demos: its invoices say `es_prueba: true` and have no fiscal value), `FACTURAPI_API_KEY` (use the **test** key first), `FACTURAPI_URL` (default is the v2 API), `CFDI_CLAVE_PROD_SERV` (default `78101800`), `CFDI_CLAVE_UNIDAD` (default `E48`), `CFDI_PRECIO_INCLUYE_IVA` (default true).
 
+**The three fiscal defaults are now editable (9 Dec 2026).** `CFDI_CLAVE_PROD_SERV`, `CFDI_CLAVE_UNIDAD` and `CFDI_PRECIO_INCLUYE_IVA` only seed the first row of a new single-row table, `ConfiguracionFiscal` (`apps/billing`). From then on the superuser changes them in Central's Panel de Control, tab *Costos*, section *Facturación* (or in Django admin → Billing → Configuración fiscal), and a later change of the environment variable does nothing. It lives in billing, and not in `ConfiguracionGlobal`, because only invoicing uses it. `GET/PATCH /api/central/fiscal/` is superuser-only; a change is written to the audit log with the old and new values. Validation: product key = 8 digits, unit key = 2 or 3 letters or digits (stored in capitals). The accountant must confirm the product key before the first real invoice.
+
 **Not built:** the monthly global invoice for tickets nobody asked to invoice (`es_global`), the payment complement (REP 2.0) for PPD credit orders, emailing the invoice, and any screen in the apps (Cliente has an RFC field in the profile but no "pedir factura" button).
 
 **Needs from the manager or accountant (decisions that change the numbers):**

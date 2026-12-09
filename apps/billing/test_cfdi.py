@@ -133,3 +133,50 @@ class ProveedorTests(Base):
             with self.assertRaises(cfdi.ErrorProveedor) as cm, mock.patch("apps.billing.cfdi.requests.request", return_value=resp(codigo, {"message": "rfc no existe"})):
                 cfdi.ProveedorFacturapi("k", "https://x").timbrar(mock.Mock(receptor=mock.Mock(rfc="A", razon_social="A", regimen_fiscal="601", codigo_postal="1", uso_cfdi="G03", correo=""), descripcion="d", total=1, forma_pago="01", metodo_pago="PUE"))
             self.assertEqual(cm.exception.codigo, esperado)
+
+
+class ConfiguracionFiscalTests(Base):
+    def test_first_row_is_seeded_from_the_environment(self):
+        from apps.billing.models import ConfiguracionFiscal
+        with override_settings(CFDI_CLAVE_PROD_SERV="81111500", CFDI_CLAVE_UNIDAD="H87", CFDI_PRECIO_INCLUYE_IVA=False):
+            c = ConfiguracionFiscal.actual()
+        self.assertEqual((c.clave_prod_serv, c.clave_unidad, c.precio_incluye_iva), ("81111500", "H87", False))
+        with override_settings(CFDI_CLAVE_PROD_SERV="00000000"):
+            self.assertEqual(ConfiguracionFiscal.actual().clave_prod_serv, "81111500")  # only the first row is seeded
+
+    def test_only_the_superuser_can_read_or_change_it(self):
+        admin = usuario("admin-fiscal@x.com", RolUsuario.ADMIN)
+        for u in (admin, self.cli):
+            self.assertEqual(api(u).get("/api/central/fiscal/").status_code, 403)
+            self.assertEqual(api(u).patch("/api/central/fiscal/", {"clave_unidad": "E48"}, format="json").status_code, 403)
+
+    def test_superuser_reads_changes_and_it_is_audited(self):
+        su = usuario("super-fiscal@x.com", RolUsuario.SUPERUSUARIO)
+        r = api(su).get("/api/central/fiscal/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(set(r.json()), {"clave_prod_serv", "clave_unidad", "precio_incluye_iva"})
+        r = api(su).patch("/api/central/fiscal/", {"clave_prod_serv": "78101803", "clave_unidad": "e48", "precio_incluye_iva": False}, format="json")
+        self.assertEqual((r.status_code, r.json()), (200, {"clave_prod_serv": "78101803", "clave_unidad": "E48", "precio_incluye_iva": False}))
+        log = AuditoriaLog.objects.get(accion="config_fiscal_modificada")
+        self.assertEqual(log.detalle["antes"]["clave_prod_serv"], "78101800")
+        self.assertEqual(log.detalle["despues"]["clave_prod_serv"], "78101803")
+
+    def test_same_values_are_not_audited_and_bad_keys_are_refused(self):
+        su = usuario("super-fiscal2@x.com", RolUsuario.SUPERUSUARIO)
+        api(su).patch("/api/central/fiscal/", {"clave_unidad": "E48"}, format="json")
+        self.assertFalse(AuditoriaLog.objects.filter(accion="config_fiscal_modificada").exists())
+        for malo in ({"clave_prod_serv": "1234567"}, {"clave_prod_serv": "7810180A"}, {"clave_unidad": "E"}, {"clave_unidad": "E48X"}, {"clave_unidad": "E 8"}):
+            self.assertEqual(api(su).patch("/api/central/fiscal/", malo, format="json").status_code, 400, malo)
+
+    @override_settings(CFDI_PROVEEDOR="facturapi", FACTURAPI_API_KEY="sk_test_x")
+    def test_the_stamp_request_uses_the_edited_values(self):
+        from apps.billing.models import ConfiguracionFiscal
+        c = ConfiguracionFiscal.actual()
+        c.clave_prod_serv, c.clave_unidad, c.precio_incluye_iva = "78101803", "E49", False
+        c.save()
+        m = mock.Mock(status_code=200, headers={}, content=b"")
+        m.json.return_value = {"id": "inv_2", "uuid": "U-2"}
+        with mock.patch("apps.billing.cfdi.requests.request", return_value=m) as rq:
+            self.assertEqual(self.pedir().status_code, 201)
+        prod = rq.call_args[1]["json"]["items"][0]["product"]
+        self.assertEqual((prod["product_key"], prod["unit_key"], prod["tax_included"]), ("78101803", "E49", False))

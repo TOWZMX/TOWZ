@@ -87,3 +87,31 @@ class PagoSocio(UUIDModel):
         constraints = [
             models.UniqueConstraint(fields=["organizacion", "periodo_inicio", "periodo_fin"], name="pago_socio_un_periodo"),
         ]
+
+
+class ConfiguracionFiscal(models.Model):
+    """Single row with the fiscal defaults used to stamp invoices. The superuser edits it in Central's Control Panel.
+
+    It lives in billing, next to the code that uses it, and not in ConfiguracionGlobal: it only matters to invoicing and
+    keeps the pricing settings migration history untouched. The environment variables only seed the first row."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    clave_prod_serv = models.CharField("Clave SAT de producto o servicio", max_length=8, default="78101800")
+    clave_unidad = models.CharField("Clave SAT de unidad", max_length=3, default="E48")
+    precio_incluye_iva = models.BooleanField("El precio al cliente ya incluye el IVA", default=True)
+
+    class Meta:
+        verbose_name_plural = "configuración fiscal"
+
+    def __str__(self):
+        return "Configuración fiscal"
+
+    @classmethod
+    def actual(cls):
+        from django.conf import settings
+
+        obj, _ = cls.objects.get_or_create(id=1, defaults={
+            "clave_prod_serv": settings.CFDI_CLAVE_PROD_SERV, "clave_unidad": settings.CFDI_CLAVE_UNIDAD,
+            "precio_incluye_iva": settings.CFDI_PRECIO_INCLUYE_IVA,
+        })
+        return obj
