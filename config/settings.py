@@ -29,6 +29,10 @@ if not SECRET_KEY:
 # "healthcheck.railway.app" is the host Railway uses for its health checks.
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1") + ["healthcheck.railway.app"]
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+# The three web apps live on their own addresses, so the browser needs the API to name them. Exact origins only, no wildcard.
+# The API uses bearer tokens (no cookies), so credentials are not allowed across origins.
+CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS")
+CORS_ALLOW_CREDENTIALS = False
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -49,6 +53,7 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.payments",
     "apps.archivos",
+    "corsheaders",
 ]
 
 AUTH_USER_MODEL = "accounts.Usuario"
@@ -57,6 +62,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
