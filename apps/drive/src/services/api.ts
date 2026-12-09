@@ -1,0 +1,151 @@
+/* =====================================================================================
+   Cliente de la API de TOWZ para Drive (backend Django). Único módulo que habla con el servidor.
+   - La dirección sale de VITE_API_URL (se fija al compilar).
+   - Los tokens viven en el dispositivo; el de acceso dura 15 min y se renueva solo
+     con el de refresco (30 días, rota en cada uso).
+   - Todos los errores llegan como ApiError con `codigo` (el que manda el backend).
+   ===================================================================================== */
+
+const BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? "").replace(/\/+$/, "");
+const K_ACCESS = "towz_access";
+const K_REFRESH = "towz_refresh";
+export const EVENTO_SESION_EXPIRADA = "towz:sesion-expirada";
+
+export class ApiError extends Error {
+  status: number;
+  codigo: string;
+  detalle: unknown;
+  constructor(status: number, codigo: string, detalle?: unknown) {
+    super(codigo);
+    this.status = status;
+    this.codigo = codigo;
+    this.detalle = detalle;
+  }
+}
+
+const ls = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } },
+  del: (k: string) => { try { localStorage.removeItem(k); } catch { /* */ } },
+};
+
+export const tokens = {
+  get access() { return ls.get(K_ACCESS); },
+  get refresh() { return ls.get(K_REFRESH); },
+  guardar(access: string, refresh?: string) { ls.set(K_ACCESS, access); if (refresh) ls.set(K_REFRESH, refresh); },
+  borrar() { ls.del(K_ACCESS); ls.del(K_REFRESH); },
+  get hay() { return !!ls.get(K_REFRESH); },
+};
+
+let renovando: Promise<boolean> | null = null;
+function renovar(): Promise<boolean> {
+  // Una sola renovación a la vez, aunque varias peticiones fallen juntas
+  if (!renovando) {
+    renovando = (async () => {
+      const refresh = tokens.refresh;
+      if (!refresh) return false;
+      try {
+        const r = await fetch(`${BASE}/api/auth/refresh/`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh }),
+        });
+        if (!r.ok) return false;
+        const j = await r.json();
+        tokens.guardar(j.access, j.refresh);
+        return true;
+      } catch { return false; }
+    })().finally(() => { renovando = null; });
+  }
+  return renovando;
+}
+
+async function leer(r: Response) {
+  const texto = await r.text();
+  try { return texto ? JSON.parse(texto) : null; } catch { return null; }
+}
+
+type Opciones = { metodo?: string; cuerpo?: unknown; auth?: boolean; formData?: FormData };
+
+export async function peticion<T = any>(ruta: string, o: Opciones = {}): Promise<T> {
+  if (!BASE) throw new ApiError(0, "api_no_configurada");
+  const auth = o.auth !== false;
+  const hacer = () => {
+    const h: Record<string, string> = {};
+    if (!o.formData) h["Content-Type"] = "application/json";
+    if (auth && tokens.access) h.Authorization = `Bearer ${tokens.access}`;
+    return fetch(`${BASE}/api${ruta}`, {
+      method: o.metodo ?? (o.cuerpo || o.formData ? "POST" : "GET"), headers: h,
+      body: o.formData ?? (o.cuerpo !== undefined ? JSON.stringify(o.cuerpo) : undefined),
+    });
+  };
+  let r: Response;
+  try { r = await hacer(); } catch { throw new ApiError(0, "sin_conexion"); }
+  if (r.status === 401 && auth && tokens.refresh) {
+    if (await renovar()) {
+      try { r = await hacer(); } catch { throw new ApiError(0, "sin_conexion"); }
+    } else {
+      tokens.borrar();
+      window.dispatchEvent(new Event(EVENTO_SESION_EXPIRADA));
+    }
+  }
+  const j = await leer(r);
+  if (!r.ok) throw new ApiError(r.status, (j && (j.codigo || j.code)) || `http_${r.status}`, j);
+  return j as T;
+}
+
+export const hayApi = BASE.length > 0;
+
+/* ---------- lo que devuelve el backend (vista del operador) ---------- */
+export type UsuarioApi = {
+  id: string; correo: string; nombre_pila: string; apellidos: string; telefono: string; rol: string; avatar_url: string;
+  organizacion: string | null; permiso_facturacion: boolean; es_operador_activo: boolean;
+  licencia_numero: string; licencia_vigencia: string | null; requiere_cambio_password: boolean;
+};
+export type UnidadApi = {
+  id: string; numero_economico: string; tipo_unidad: string; marca_modelo_anio: string; placas: string; foto_url: string;
+  estatus_operativo: string; lat: string | null; lng: string | null; velocidad_kmh: number | null; ultimo_ping_ts: string | null;
+};
+export type OrdenOperadorApi = {
+  id: string; folio_global: string | null; estatus: string; tipo_unidad: string;
+  origen_direccion: string; origen_lat: string; origen_lng: string;
+  destino_direccion: string; destino_lat: string; destino_lng: string;
+  total_final: string; payout_operador_monto: string | null; payout_operador_estimado?: string; foto_contexto_cliente_url: string;
+  cliente_info: { nombre_pila: string }; unidad?: string; distancia_a_origen_km?: number;
+};
+
+export const apiDrive = {
+  async login(correo: string, password: string): Promise<UsuarioApi> {
+    const j = await peticion("/auth/login/", { cuerpo: { correo, password, app: "drive" }, auth: false });
+    tokens.guardar(j.access, j.refresh);
+    return j.usuario;
+  },
+  async logout() {
+    const refresh = tokens.refresh;
+    try { if (refresh) await peticion("/auth/logout/", { cuerpo: { refresh } }); } catch { /* ya expirada */ }
+    tokens.borrar();
+  },
+  misUnidades: () => peticion<UnidadApi[]>("/unidades/mis-unidades/"),
+  estatusUnidad: (unidad: string, estatus_operativo: string) =>
+    peticion("/unidades/estatus/", { cuerpo: { unidad, estatus_operativo } }),
+  ubicacion: (unidad: string, lat: number, lng: number) =>
+    peticion("/unidades/ubicacion/", { cuerpo: { unidad, pings: [{ lat: lat.toFixed(6), lng: lng.toFixed(6), ts: new Date().toISOString() }] } }),
+  ofertas: () => peticion<OrdenOperadorApi[]>("/ordenes/ofertas/"),
+  ordenes: () => peticion<any>("/ordenes/").then(r => (Array.isArray(r) ? r : r?.results ?? []) as OrdenOperadorApi[]),
+  aceptar: (id: string, unidad: string) => peticion<OrdenOperadorApi>(`/ordenes/${id}/aceptar/`, { cuerpo: { unidad } }),
+  avanzar: (id: string, estatus: string, lat?: number, lng?: number) =>
+    peticion<OrdenOperadorApi>(`/ordenes/${id}/avanzar/`, {
+      cuerpo: { estatus, ...(lat != null && lng != null ? { lat: lat.toFixed(6), lng: lng.toFixed(6) } : {}) },
+    }),
+  soltar: (id: string) => peticion(`/ordenes/${id}/soltar/`, { cuerpo: {} }),
+  cancelar: (id: string, razon: string) => peticion(`/ordenes/${id}/cancelar/`, { cuerpo: { razon } }),
+  evidencia: (id: string, cuerpo: Record<string, unknown>) => peticion(`/ordenes/${id}/evidencia/`, { metodo: "PUT", cuerpo }),
+  /** Sube una foto (data URL o Blob) y devuelve la dirección con la que se enlaza a la orden */
+  async subirFoto(dato: string | Blob, proposito: "evidencia" | "firma", orden: string): Promise<string> {
+    const blob = typeof dato === "string" ? await (await fetch(dato)).blob() : dato;
+    const fd = new FormData();
+    fd.append("archivo", blob, proposito === "firma" ? "firma.png" : "foto.jpg");
+    fd.append("proposito", proposito);
+    fd.append("orden", orden);
+    const j = await peticion<{ url: string }>("/archivos/", { formData: fd });
+    return j.url;
+  },
+};

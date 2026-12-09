@@ -8,6 +8,7 @@ import { useChat, chipsParaFase } from "../utils/chatComun";
 import { beepLlegada, beepNotificacion } from "../utils/vozNavegacion";
 import { iniciarNotificaciones, notificar } from "../utils/notificaciones";
 import { AGENCIAS_NL, CORRALONES_PRIVADOS, MUNICIPIOS_NL, DEPENDENCIAS_GOBIERNO, ASEGURADORAS_NL, COLORES, RAZONES, RAZONES_CANCELACION } from "../data/listasCentral";
+import { apiDrive } from "../services/api";
 import { db, auth, realtime, validarSchema, leerCentralCfg, guardarSesion, API_URL, bootstrapSuperusuario, haySuperusuarioEnv, cargarBootstrapRuntime } from "../services/towzStorage";
 /* ⚠ SEED DEMO ***TEMPORAL*** — borrar import + llamada al terminar la revisión
    (ver instrucciones en src/services/seedDemoTemporal.ts) */
@@ -78,6 +79,7 @@ type Viaje = {
   destino: { lat: number; lng: number; texto: string };
   tipoGrua: TipoGrua;       // de orden.tipo_unidad_clave (A/B civil · C/D industrial)
   fotoContextoUrl?: string; // foto 1:1 que adjuntó el cliente al solicitar
+  pagoOperador?: number;    // lo que el servidor calcula para este conductor (no se recalcula aquí)
 };
 /* Traduce una Orden del contrato al Viaje interno de la máquina de pasos */
 function viajeDesdeOrden(orden: Orden, nombreCliente: string): Viaje {
@@ -91,6 +93,7 @@ function viajeDesdeOrden(orden: Orden, nombreCliente: string): Viaje {
     destino: { lat: orden.destino_lat, lng: orden.destino_lng, texto: orden.destino_direccion },
     tipoGrua: (["A", "B", "C", "D"].includes(orden.tipo_unidad_clave) ? orden.tipo_unidad_clave : "A") as TipoGrua,
     fotoContextoUrl: orden.foto_contexto_cliente_url,
+    pagoOperador: typeof orden.payout_operador_monto === "number" ? orden.payout_operador_monto : undefined,
   };
 }
 /* Pasos de la ruta para navegación (banner + VOZ + píldoras). Cada paso lleva
@@ -635,6 +638,8 @@ export default function Home() {
      de la unidad aparece al primer fix real */
   const [posicion, setPosicion] = useState<LatLng | null>(null);
   const [viaje, setViaje] = useState<Viaje | null>(null); // lo asigna TOWZ Central (db.ordenes)
+  const viajeRef = useRef<Viaje | null>(null);
+  useEffect(() => { viajeRef.current = viaje; }, [viaje]);
   /* ===== CHAT cliente ↔ conductor (v12): ventana flotante. La CONEXIÓN se
      establece recién al ACEPTAR el recorrido (navOrigen → concluir) — en la
      NUEVA SOLICITUD no hay chat. Al cancelar/concluir se archiva. El par es
@@ -674,10 +679,13 @@ export default function Home() {
       });
     };
     const estatus = (e: Orden["estatus"], extra?: Partial<Orden>) => {
-      setViaje(v => {
-        if (v) void db.ordenes.actualizarEstatus(v.ordenId, e, extra);
-        return v;
-      });
+      const v = viajeRef.current;
+      if (v) {
+        db.ordenes.actualizarEstatus(v.ordenId, e, extra).catch((err) => {
+          console.warn("[TOWZ] el servidor rechazó el cambio de estatus", e, err);
+          setAvisoCancelacion(err instanceof Error && err.message ? `No se pudo registrar el paso (${e}). Revisa tu conexión.` : "No se pudo registrar el paso.");
+        });
+      }
       registrar(`orden_${e}`, extra as Record<string, unknown> | undefined);
     };
     return {
@@ -778,6 +786,7 @@ export default function Home() {
   /* Pago estimado (tabla de multiplicadores de Central): base + km*tarifa, payout */
   const kmServicio = viaje ? (rutaServicio?.km ?? haversineKm(viaje.origen, viaje.destino)) : 0;
   const pagoEstimado = useMemo(() => {
+    if (viaje?.pagoOperador != null) return Math.round(viaje.pagoOperador); // el servidor manda
     if (!viaje || !unidad) return 0;
     const t = cfg.tarifas;
     const porKm = t.porKm[unidad.tipo_unidad_clave] ?? t.porKm["Plataforma"] ?? 28;
@@ -852,8 +861,9 @@ export default function Home() {
         const ordenes = await db.ordenes.listarPorOperador(usuario.id);
         const asignada = ordenes.find(o => o.estatus === "asignada");
         if (!vivo || !asignada) return;
-        const cliente = asignada.cliente_id ? await db.usuarios.obtener(asignada.cliente_id) : undefined;
-        const nombre = cliente?.nombre_pila ?? "";
+        const enOferta = (asignada as unknown as { cliente_info?: { nombre_pila?: string } }).cliente_info?.nombre_pila;
+        const cliente = !enOferta && asignada.cliente_id ? await db.usuarios.obtener(asignada.cliente_id) : undefined;
+        const nombre = enOferta ?? cliente?.nombre_pila ?? "";
         if (!vivo) return;
         setViaje(viajeDesdeOrden(asignada, nombre));
         setRutaOrigen(null); setRutaServicio(null);
@@ -1004,7 +1014,18 @@ export default function Home() {
       }} viajeActivo={viajeActivo} unidad={unidad} />;
       case "solicitud": if (!viaje) return null; return <Solicitud viaje={viaje} rutaOrigen={rutaOrigen} rutaServicio={rutaServicio}
         pago={pagoEstimado} posicion={posicion}
-        onAceptar={() => { sync.aceptar(); irConCrossfade("navOrigen"); }}
+        onAceptar={async () => {
+          // El servidor decide quién se queda con la solicitud: solo se navega si la aceptó
+          try {
+            await db.ordenes.actualizarEstatus(viaje.ordenId, "en_origen", { ts_aceptacion: new Date().toISOString() });
+            sync.evento("orden_en_origen");
+            irConCrossfade("navOrigen");
+          } catch {
+            setAvisoCancelacion("Otra unidad ya tomó esta solicitud.");
+            reiniciarViaje();
+            irConCrossfade("mapa");
+          }
+        }}
         onRechazar={() => {
           // Rechazo real: la orden vuelve a "buscando" para que Central reasigne
           if (viaje) void db.ordenes.actualizarEstatus(viaje.ordenId, "buscando", { operador_id: undefined });
@@ -1126,7 +1147,7 @@ export default function Home() {
         onUsuarioActualizado={(u) => setUsuario(u)}
         onCerrarSesion={() => {
           setModoSocio(false); setUsuario(null); setUnidades([]); setDisponible(false);
-          guardarSesion(null);
+          guardarSesion(null); void apiDrive.logout();
           irConCrossfade("login");
         }}
         onModoOperador={() => {
@@ -1185,7 +1206,7 @@ export default function Home() {
             } : undefined}
             onCerrarSesion={() => {
               setPerfilAbierto(false); setDisponible(false); setUsuario(null); setUnidades([]);
-              guardarSesion(null);
+              guardarSesion(null); void apiDrive.logout();
               irConCrossfade("login");
             }} />
         )}

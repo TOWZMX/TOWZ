@@ -20,6 +20,8 @@
    ========================================================================== */
 
 import { SCHEMA_VERSION } from "../types/towzSchema";
+import { apiDrive, hayApi, ApiError } from "./api";
+import type { UsuarioApi, UnidadApi, OrdenOperadorApi } from "./api";
 import type {
   Organizacion, Usuario, UnidadFlotilla, Orden, ManiobraEvidencia,
   VehiculoMaestro, UnidadTarifa, ConceptoAuxilioVial, DiaFestivo,
@@ -29,6 +31,64 @@ import type {
 /* ---------- URL del backend (Amazon) ---------- */
 export const API_URL: string = (import.meta.env.VITE_TOWZ_API_URL as string | undefined) ?? "";
 export const hayBackend = API_URL.length > 0;
+
+
+/* ============================================================================
+   BACKEND TOWZ (Django) — con VITE_API_URL fijada, el operador trabaja contra
+   el servidor: login, unidades, ofertas, estatus, ubicación y evidencia.
+   Sin ella, la app sigue en modo local (IndexedDB) como antes.
+   ========================================================================== */
+const ofertasConocidas = new Map<string, { unidad: string }>(); // orden → unidad con la que se acepta
+const ordenesRechazadas = new Set<string>();                     // ofertas que el conductor rechazó (esta sesión)
+const evidenciaEnCurso = new Map<string, Promise<void>>();       // orden → subida de fotos en curso
+let ultimaPosicion: { lat: number; lng: number } | null = null;
+
+function usuarioDesdeApi(u: UsuarioApi): Usuario {
+  return {
+    id: u.id, organizacion_id: u.organizacion ?? undefined, rol: u.rol as Usuario["rol"],
+    nombre_pila: u.nombre_pila, apellidos: u.apellidos, correo: u.correo, telefono: u.telefono,
+    avatar_url: u.avatar_url || undefined, requiere_cambio_password: u.requiere_cambio_password,
+    permiso_facturacion: u.permiso_facturacion, acceso_app_cliente: false, acceso_portal_viewer: false,
+    es_operador_activo: u.es_operador_activo, licencia_numero: u.licencia_numero || undefined,
+    licencia_vigencia: u.licencia_vigencia ?? undefined, activo: true,
+  };
+}
+function unidadDesdeApi(u: UnidadApi, usuarioId: string, organizacionId?: string): UnidadFlotilla {
+  return {
+    id: u.id, organizacion_id: organizacionId ?? "", operador_actual_id: usuarioId, numero_economico: u.numero_economico,
+    tipo_unidad_clave: u.tipo_unidad, marca_modelo_anio: u.marca_modelo_anio, placas: u.placas, foto_url: u.foto_url || undefined,
+    estatus_operativo: u.estatus_operativo as UnidadFlotilla["estatus_operativo"],
+    lat: u.lat ? Number(u.lat) : undefined, lng: u.lng ? Number(u.lng) : undefined,
+    velocidad_kmh: u.velocidad_kmh ?? undefined, ultimo_ping_ts: u.ultimo_ping_ts ?? undefined,
+  };
+}
+/** Una oferta del servidor llega a la máquina de pasos como orden "asignada" (nombre que ya entiende Drive) */
+function ordenDesdeOferta(o: OrdenOperadorApi): Orden {
+  if (o.unidad) ofertasConocidas.set(o.id, { unidad: o.unidad });
+  return {
+    id: o.id, folio_global: o.folio_global ?? undefined, canal_origen: "app_cliente", categoria_servicio: "traslado",
+    cliente_id: "", operador_id: undefined, unidad_id: o.unidad, estatus: "asignada",
+    tipo_unidad_clave: o.tipo_unidad,
+    origen_direccion: o.origen_direccion, origen_lat: Number(o.origen_lat), origen_lng: Number(o.origen_lng),
+    destino_direccion: o.destino_direccion, destino_lat: Number(o.destino_lat), destino_lng: Number(o.destino_lng),
+    foto_contexto_cliente_url: o.foto_contexto_cliente_url || undefined,
+    total_final: Number(o.total_final), payout_operador_monto: (o.payout_operador_monto ?? o.payout_operador_estimado) != null ? Number(o.payout_operador_monto ?? o.payout_operador_estimado) : undefined,
+    cliente_info: o.cliente_info,
+  } as unknown as Orden;
+}
+function mensajeApi(e: unknown): string {
+  if (e instanceof ApiError) {
+    const m: Record<string, string> = {
+      credenciales_invalidas: "Correo o contraseña incorrectos.",
+      app_no_permitida: "Esta cuenta no tiene acceso a TOWZ Drive.",
+      correo_no_verificado: "Confirma tu correo antes de iniciar sesión.",
+      sin_conexion: "Sin conexión con el servidor. Revisa tu internet.",
+      api_no_configurada: "La app no está conectada al servidor.",
+    };
+    return m[e.codigo] ?? `No fue posible iniciar sesión (${e.codigo}).`;
+  }
+  return e instanceof Error ? e.message : "No fue posible iniciar sesión";
+}
 
 /* ============================================================================
    CAPA 1 — localStorage (< 100 KB)
@@ -248,6 +308,7 @@ export const db = {
       return unidadesLocal.porIndice("organizacion_id", organizacionId);
     },
     async listarPorOperador(operadorId: string): Promise<UnidadFlotilla[]> {
+      if (hayApi) return (await apiDrive.misUnidades()).map((u) => unidadDesdeApi(u, operadorId));
       if (hayBackend) return api<UnidadFlotilla[]>(`/unidades?operador_actual_id=${operadorId}`);
       return unidadesLocal.porIndice("operador_actual_id", operadorId);
     },
@@ -256,12 +317,20 @@ export const db = {
       return unidadesLocal.guardar(u);
     },
     async actualizarEstatus(id: string, estatus: UnidadFlotilla["estatus_operativo"], extra?: Partial<UnidadFlotilla>): Promise<void> {
+      if (hayApi) {
+        // Los estatus en_ruta_* y en_maniobra los pone el servidor al avanzar la orden; aquí solo los que decide el conductor
+        if (["disponible", "desconectado", "pausa_combustible", "pausa_tecnica", "falla"].includes(estatus)) {
+          try { await apiDrive.estatusUnidad(id, estatus); } catch { /* la orden activa puede impedirlo; el servidor manda */ }
+        }
+        return;
+      }
       if (hayBackend) { await api(`/unidades/${id}/estatus`, { method: "PATCH", body: JSON.stringify({ estatus_operativo: estatus, ...extra }) }); return; }
       const unidad = await unidadesLocal.obtener(id);
       if (unidad) await unidadesLocal.guardar({ ...unidad, estatus_operativo: estatus, ...extra });
     },
     async ping(id: string, lat: number, lng: number, velocidadKmh?: number): Promise<void> {
       const extra = { lat, lng, velocidad_kmh: velocidadKmh, ultimo_ping_ts: new Date().toISOString() };
+      if (hayApi) { ultimaPosicion = { lat, lng }; try { await apiDrive.ubicacion(id, lat, lng); } catch { /* reintenta en el siguiente ping */ } return; }
       if (hayBackend) { await api(`/unidades/${id}/ping`, { method: "POST", body: JSON.stringify(extra) }); }
       const unidad = await unidadesLocal.obtener(id);
       if (unidad) await unidadesLocal.guardar({ ...unidad, ...extra });
@@ -271,6 +340,10 @@ export const db = {
 
   ordenes: {
     async listarPorOperador(operadorId: string): Promise<Orden[]> {
+      if (hayApi) {
+        const ofertas = await apiDrive.ofertas();
+        return ofertas.filter((o) => !ordenesRechazadas.has(o.id)).map(ordenDesdeOferta);
+      }
       if (hayBackend) return api<Orden[]>(`/ordenes?operador_id=${operadorId}`);
       return ordenesLocal.porIndice("operador_id", operadorId);
     },
@@ -290,6 +363,25 @@ export const db = {
       return guardada;
     },
     async actualizarEstatus(id: string, estatus: Orden["estatus"], extra?: Partial<Orden>): Promise<void> {
+      if (hayApi) {
+        if (estatus === "en_origen") {
+          const oferta = ofertasConocidas.get(id);
+          if (!oferta) throw new Error("La solicitud ya no está disponible.");
+          await apiDrive.aceptar(id, oferta.unidad);
+          await apiDrive.avanzar(id, "en_origen"); // aceptar deja la orden "asignada"; el conductor sale hacia el origen
+        } else if (estatus === "buscando") {
+          // Rechazo de una oferta: no se vuelve a mostrar en esta sesión
+          ordenesRechazadas.add(id);
+          try { await apiDrive.soltar(id); } catch { /* era solo una oferta, no una orden aceptada */ }
+        } else if (estatus === "cancelada") {
+          try { await apiDrive.cancelar(id, extra?.cancelacion_razon ?? ""); }
+          catch (e) { if (e instanceof ApiError && e.codigo === "usa_soltar_antes_de_recoger") await apiDrive.soltar(id); else throw e; }
+        } else {
+          if (estatus === "completada") await evidenciaEnCurso.get(id); // la evidencia debe estar guardada antes de cerrar
+          await apiDrive.avanzar(id, estatus, ultimaPosicion?.lat, ultimaPosicion?.lng);
+        }
+        return;
+      }
       if (hayBackend) { await api(`/ordenes/${id}/estatus`, { method: "PATCH", body: JSON.stringify({ estatus, ...extra }) }); return; }
       const orden = await ordenesLocal.obtener(id);
       if (orden) await this.guardar({ ...orden, estatus, ...extra });
@@ -298,6 +390,22 @@ export const db = {
 
   maniobras: {
     async guardar(m: ManiobraEvidencia): Promise<ManiobraEvidencia> {
+      if (hayApi) {
+        // Las fotos salen del teléfono una vez: se suben al servidor y la evidencia las enlaza
+        const subida = (async () => {
+          const f = async (d: string) => (d ? apiDrive.subirFoto(d, "evidencia", m.orden_id) : "");
+          const [placa, frente, izq, tras, der] = await Promise.all([f(m.foto_placa_url), f(m.foto_frente_url), f(m.foto_izquierdo_url), f(m.foto_trasero_url), f(m.foto_derecho_url)]);
+          const extras = await Promise.all((m.fotos_adicionales_urls ?? []).map((d) => apiDrive.subirFoto(d, "evidencia", m.orden_id)));
+          const firma = m.firma_cliente_url ? await apiDrive.subirFoto(m.firma_cliente_url, "firma", m.orden_id) : "";
+          await apiDrive.evidencia(m.orden_id, {
+            ...m, orden_id: undefined, foto_placa_url: placa, foto_frente_url: frente, foto_izquierdo_url: izq,
+            foto_trasero_url: tras, foto_derecho_url: der, fotos_adicionales_urls: extras, firma_cliente_url: firma,
+          });
+        })();
+        evidenciaEnCurso.set(m.orden_id, subida);
+        await subida;
+        return m;
+      }
       if (hayBackend) return api<ManiobraEvidencia>("/maniobras", { method: "PUT", body: JSON.stringify(m) });
       return maniobrasLocal.guardar(m);
     },
@@ -455,8 +563,12 @@ export const auth = {
   /** Valida correo+contraseña y devuelve el Usuario del contrato.
       Lanza Error con mensaje en español para la UI. */
   async login(correo: string, password: string): Promise<Usuario> {
-    await cargarBootstrapRuntime(); // fallback JSON cargado antes de comparar
     const limpio = correo.trim().toLowerCase();
+    if (hayApi) {
+      try { return usuarioDesdeApi(await apiDrive.login(limpio, password)); }
+      catch (e) { throw new Error(mensajeApi(e)); }
+    }
+    await cargarBootstrapRuntime(); // fallback JSON cargado antes de comparar
     if (hayBackend) {
       const r = await api<{ usuario: Usuario }>("/auth/login", { method: "POST", body: JSON.stringify({ correo: limpio, password }) });
       return r.usuario;
