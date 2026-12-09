@@ -262,7 +262,7 @@ class SemillaDemoTests(TestCase):
         with mock.patch.dict("os.environ", self.ENV):
             call_command("seed_demo", stdout=StringIO())
             call_command("seed_demo", stdout=StringIO())  # running again adds nothing
-        self.assertEqual(Orden.objects.count(), 3)
+        self.assertEqual(Orden.objects.count(), 8)  # 3 card trips + 3 government + 2 company credit trips
         r = payouts.generar(timezone.localdate(), simular=True).organizaciones[0]
         self.assertEqual((r.resultado, r.ordenes, r.bruto), ("simulado", 3, D("2700.00")))
 
@@ -277,7 +277,7 @@ class SemillaDemoTests(TestCase):
             org = Organizacion.objects.get(nombre_comercial="Grúas Demo MTY")
             MovimientoCuentaCorriente.objects.create(organizacion=org, tipo=TipoMovimiento.COBRO_EFECTIVO, monto=D("247.50"))
             payouts.generar(timezone.localdate())          # pays last week's trips
-            self.assertEqual((PagoSocio.objects.count(), Orden.objects.exclude(pago_socio=None).count()), (1, 3))
+            self.assertEqual((PagoSocio.objects.count(), Orden.objects.exclude(pago_socio=None).count()), (1, 3))  # credit trips are not paid out
             Usuario.objects.create_user("pedro@x.com", None, rol=RolUsuario.CLIENTE, nombre_pila="Pedro", sin_cuenta=True)
             org.efectivo_suspendido = True
             org.save()
@@ -287,10 +287,43 @@ class SemillaDemoTests(TestCase):
             call_command("reset_demo", "--confirmar", stdout=StringIO())
             org.refresh_from_db()
         self.assertEqual((PagoSocio.objects.count(), MovimientoCuentaCorriente.objects.count(), saldo_efectivo(org), org.efectivo_suspendido), (0, 0, D("0.00"), False))
-        self.assertEqual((Orden.objects.count(), Orden.objects.filter(payout_estatus="pendiente", pago_socio=None).count()), (3, 3))
+        self.assertEqual((Orden.objects.count(), Orden.objects.filter(payout_estatus="pendiente", pago_socio=None).count()), (8, 3))
         self.assertFalse(Usuario.objects.filter(correo="pedro@x.com").exists())
         self.assertEqual(UnidadFlotilla.objects.get().estatus_operativo, EstatusUnidad.DISPONIBLE)
         self.assertTrue(AuditoriaLog.objects.filter(accion="demo_reiniciada").exists())
+
+    def test_viewers_see_only_their_own_demo_orders_and_the_dossier_has_evidence(self):
+        from io import StringIO
+        from unittest import mock
+        from apps.accounts.models import Usuario
+        from apps.orders.portal import ordenes_del_portal
+        with mock.patch.dict("os.environ", self.ENV):
+            call_command("seed_demo", stdout=StringIO())
+        gob = Usuario.objects.get(correo="gobierno@demo.towz")
+        emp = Usuario.objects.get(correo="empresa@demo.towz")
+        self.assertTrue(gob.acceso_portal_viewer and emp.acceso_portal_viewer)
+        self.assertTrue(gob.organizacion.requiere_folio_oficio)
+        self.assertEqual(gob.organizacion.municipio_jurisdiccion, "Monterrey")
+        self.assertEqual(sorted(o.folio_oficio for o in ordenes_del_portal(gob)), ["OFICIO-DEMO-001", "OFICIO-DEMO-002", "OFICIO-DEMO-003"])
+        self.assertEqual(ordenes_del_portal(emp).count(), 2)
+        self.assertFalse(set(ordenes_del_portal(gob)) & set(ordenes_del_portal(emp)))
+        self.assertTrue(all(o.evidencia.foto_frente_url and o.estatus == "completada" for o in ordenes_del_portal(gob)))
+        # the card trips of the demo client never reach either viewer, and credit trips never reach the weekly payout
+        self.assertFalse(ordenes_del_portal(gob).filter(metodo_pago="conekta_tarjeta").exists())
+        self.assertFalse(ordenes_del_portal(emp).filter(metodo_pago="conekta_tarjeta").exists())
+
+    def test_demo_unit_policy_is_about_to_expire_but_the_unit_can_still_go_available(self):
+        from io import StringIO
+        from unittest import mock
+        from apps.fleet import documentos
+        from apps.fleet.models import UnidadFlotilla
+        with mock.patch.dict("os.environ", self.ENV):
+            call_command("seed_demo", stdout=StringIO())
+        u = UnidadFlotilla.objects.get()
+        filas = documentos.documentos_de(u.operador_actual, u)
+        estados = {f["documento"]: f["estado"] for f in filas}
+        self.assertEqual(estados.get("poliza"), "por_vencer")
+        self.assertEqual(documentos.bloqueantes(u.operador_actual, u), [])
 
     def test_reset_demo_refuses_without_the_switch(self):
         from io import StringIO

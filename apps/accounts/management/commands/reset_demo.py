@@ -11,11 +11,13 @@ from apps.audit.service import registrar
 from apps.billing.models import FacturaCfdi, MovimientoCuentaCorriente, PagoSocio
 from apps.orders.models import Orden
 
+from .seed_demo import DOMINIO_EMPRESA
+
 
 class Command(BaseCommand):
     help = (
         "Delete the demo's orders, payouts and cash movements, switch cash back on and load the demo data again "
-        "(accounts, the unit, last week's card trips). Phone-only clients created from Central are removed when they have no orders left. "
+        "(accounts, the unit, last week's card trips, the viewer portal's orders). Organizations and accounts stay, the seed refreshes them. Phone-only clients created from Central are removed when they have no orders left. "
         "Needs DEMO_SEED=true, DEMO_PASSWORD and --confirmar. The audit trail is never touched."
     )
 
@@ -28,9 +30,11 @@ class Command(BaseCommand):
         if not o["confirmar"]:
             raise CommandError("Esto borra órdenes, pagos y movimientos de efectivo de la demostración. Repite con --confirmar.")
         org = Organizacion.objects.filter(nombre_comercial="Grúas Demo MTY").first()
-        demo = Usuario.objects.filter(correo__endswith="@demo.towz")
+        demo = Usuario.objects.filter(Q(correo__endswith="@demo.towz") | Q(correo__endswith=DOMINIO_EMPRESA))
+        orgs_visores = Organizacion.objects.filter(nombre_comercial__in=["Municipio Demo", "Empresa Demo"])
         with transaction.atomic():
-            ordenes = Orden.objects.filter(Q(organizacion_socio=org) | Q(cliente__in=demo) | Q(cliente__sin_cuenta=True)) if org else Orden.objects.filter(Q(cliente__in=demo) | Q(cliente__sin_cuenta=True))
+            base = Q(cliente__in=demo) | Q(cliente__sin_cuenta=True) | Q(organizacion_cliente__in=orgs_visores)
+            ordenes = Orden.objects.filter(Q(organizacion_socio=org) | base) if org else Orden.objects.filter(base)
             ids = list(ordenes.values_list("pk", flat=True))
             FacturaCfdi.objects.filter(orden_id__in=ids).delete()
             movs = MovimientoCuentaCorriente.objects.filter(Q(orden_id__in=ids) | Q(organizacion=org)) if org else MovimientoCuentaCorriente.objects.filter(orden_id__in=ids)

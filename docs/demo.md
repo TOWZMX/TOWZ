@@ -29,6 +29,12 @@ Frontend variables are baked into the build: after changing one, redeploy that s
 | `socio@demo.towz` | Drive | fleet owner "Grúas Demo MTY" (pays its driver 40% of the owner share) |
 | `admin@demo.towz` | Central | admin |
 | `cabina@demo.towz` | Central | call center |
+| `gobierno@demo.towz` | Central | government viewer of "Municipio Demo" (jurisdiction Monterrey). Sees 3 completed credit orders with their dossier (vehicle, 5 placeholder photos, timeline). Needs an official folio to open a dossier or export: use `OFICIO-DEMO-001`, `-002` or `-003` |
+| `empresa@demo.towz` | Central | company viewer of "Empresa Demo". Sees 2 completed credit orders placed by the company's employee `compras@empresa-demo.towz` (the company matches orders by the client's email domain `@empresa-demo.towz`) |
+
+The viewer orders are credit trips, so they never enter the weekly payout (card only) or the owner's cash account (cash only). The dossier photos are placeholder images from placehold.co, not real photos.
+
+The demo unit D01 has its insurance policy expiring in 10 days (refreshed every time the seed runs): Central's Documentos tab shows one "por vencer" row, Drive shows the amber warning, and the unit can still go available. To see the block instead, set an earlier date in Django admin (Flotilla → Unidades). `reset_demo` deletes the viewer orders along with the rest and reloads them; organizations and accounts stay.
 
 ## The story (about 5 minutes)
 
