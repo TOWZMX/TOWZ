@@ -137,6 +137,9 @@ export type CondicionesApi = {
 export type FestivoApi = { id: string; fecha: string; conmemoracion: string; activo: boolean };
 
 export type AgendaApi = { id: string; tipo: string; nombre: string; contacto: string; extra: Record<string, string>; contactos: number; creado: string };
+export type VehiculoApi = { id: string; segmento: "civil" | "industrial"; marca: string; modelo: string; categoria: string; desde: number | null; hasta: number | null; anios: number[]; rodaje: string; peso_ton: string | null; activo: boolean };
+export type VehiculoNuevoApi = { segmento: "civil" | "industrial"; marca: string; modelo: string; categoria?: string; desde?: number | null; hasta?: number | null; rodaje?: string; peso_ton?: string | null };
+export type ImportacionVehiculosApi = { agregados: number; omitidos: number; errores: { fila: number; codigo: string }[] };
 export type ImportacionAgendaApi = { agregadas: number; omitidas: number; errores: { fila: number; codigo: string }[] };
 
 export type UsuarioStaffApi = {
@@ -165,6 +168,11 @@ export const apiCentral = {
   festivos: () => peticion<FestivoApi[]>("/central/festivos/"),
   agregarFestivo: (fecha: string, conmemoracion: string) => peticion<FestivoApi>("/central/festivos/", { cuerpo: { fecha, conmemoracion } }),
   borrarFestivo: (id: string) => peticion(`/central/festivos/${id}/`, { metodo: "DELETE" }),
+  vehiculos: (segmento: string) => peticion<VehiculoApi[]>(`/catalogos/vehiculos/?segmento=${segmento}&todos=1`),
+  agregarVehiculo: (d: VehiculoNuevoApi) => peticion<VehiculoApi>("/central/vehiculos/", { cuerpo: d }),
+  cambiarVehiculo: (id: string, d: { activo?: boolean; marca?: string; modelo?: string; categoria?: string; rodaje?: string; peso_ton?: string | null }) =>
+    peticion<VehiculoApi>(`/central/vehiculos/${id}/`, { metodo: "PATCH", cuerpo: d }),
+  importarVehiculos: (filas: VehiculoNuevoApi[]) => peticion<ImportacionVehiculosApi>("/central/vehiculos/importar/", { cuerpo: { filas } }),
   agenda: (tipo: string) => peticion<AgendaApi[]>(`/central/agenda/${tipo}/`),
   agregarAgenda: (tipo: string, d: { nombre: string; contacto: string; extra: Record<string, string> }) => peticion<AgendaApi>(`/central/agenda/${tipo}/`, { cuerpo: d }),
   importarAgenda: (tipo: string, filas: { nombre: string; contacto: string; extra: Record<string, string> }[]) =>
