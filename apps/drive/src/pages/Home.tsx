@@ -806,6 +806,14 @@ export default function Home() {
   useEffect(() => {
     if (paso !== "mapa" || gpsIniciado.current) return;
     gpsIniciado.current = true;
+    /* SOLO DEMOSTRACIÓN: con VITE_DEMO_GPS=true la posición la fija
+       window.towzDemoGps(lat, lng) en lugar del GPS del navegador. En
+       producción esta variable no existe y el GPS real es el único origen. */
+    if ((import.meta.env.VITE_DEMO_GPS as string | undefined) === "true") {
+      (window as unknown as { towzDemoGps?: (lat: number, lng: number) => void }).towzDemoGps =
+        (lat, lng) => { setPosicion({ lat, lng }); setVelocidadKmh(0); };
+      return;
+    }
     if (!navigator.geolocation?.watchPosition) return;
     try {
       navigator.geolocation.watchPosition(
