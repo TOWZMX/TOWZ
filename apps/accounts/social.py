@@ -74,6 +74,7 @@ def configuracion_publica() -> dict:
 
 
 def _vista():
+    from drf_spectacular.utils import extend_schema
     from rest_framework.permissions import AllowAny
     from rest_framework.response import Response
     from rest_framework.views import APIView
@@ -82,6 +83,7 @@ def _vista():
         permission_classes = [AllowAny]
         authentication_classes = []
 
+        @extend_schema(responses={200: None})
         def get(self, request):
             return Response(configuracion_publica())
 

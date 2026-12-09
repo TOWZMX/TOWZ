@@ -21,6 +21,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import RolUsuario, TipoEntidad
 from apps.audit.service import registrar
+from apps.core.throttles import ThrottleExportar, ThrottlePortal
 
 from .models import EstatusOrden, Orden
 
@@ -135,6 +136,7 @@ class PortalOrdenesView(APIView):
     """List of the organization's orders with a small summary. Filters: estatus (comma list), desde, hasta (YYYY-MM-DD), q."""
 
     permission_classes = [PermisoPortal]
+    throttle_classes = [ThrottlePortal]
 
     @extend_schema(responses={200: None})
     def get(self, request):
@@ -157,8 +159,9 @@ class PortalExpedienteView(APIView):
     """One order's dossier: vehicle, photos, signature, timeline and route. Logged; may need the official folio."""
 
     permission_classes = [PermisoPortal]
+    throttle_classes = [ThrottlePortal]
 
-    @extend_schema(responses={200: None})
+    @extend_schema(operation_id="portal_expediente_retrieve", responses={200: None})
     def get(self, request, pk):
         folio_oficio, obligatorio = _exige_folio_oficio(request.user, request)
         o = get_object_or_404(ordenes_del_portal(request.user).prefetch_related("historial"), pk=pk)
@@ -179,6 +182,7 @@ class PortalExportarView(APIView):
     """CSV of the filtered orders (up to 5000 rows), to open in Excel. Same filters as the list."""
 
     permission_classes = [PermisoPortal]
+    throttle_classes = [ThrottlePortal, ThrottleExportar]
 
     @extend_schema(responses={200: None})
     def get(self, request):

@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import EsSuperusuario
+from apps.core.throttles import ThrottleWebhook
 
 from . import service
 from .errors import PagoError
@@ -30,6 +31,7 @@ class WebhookView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [ThrottleWebhook]
 
     @extend_schema(request=None, responses={200: None})
     def post(self, request):

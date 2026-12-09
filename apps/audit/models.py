@@ -9,6 +9,16 @@ class AppOrigen(models.TextChoices):
     SISTEMA = "sistema"
 
 
+class AuditoriaQuerySet(models.QuerySet):
+    """Bulk update and delete would skip the guards on save() and delete(), so they are refused too."""
+
+    def update(self, **kwargs):
+        raise ValueError("Los registros de auditoría no se modifican.")
+
+    def delete(self):
+        raise ValueError("Los registros de auditoría no se eliminan.")
+
+
 class AuditoriaLog(models.Model):
     """Table 12. Append-only trail: lookups by viewers, refunds, role changes, price changes."""
 
@@ -21,6 +31,8 @@ class AuditoriaLog(models.Model):
     folio_relacionado = models.CharField(max_length=20, blank=True)
     placa_consultada = models.CharField(max_length=15, blank=True)
     detalle = models.JSONField(default=dict, blank=True)
+
+    objects = AuditoriaQuerySet.as_manager()
 
     class Meta:
         verbose_name_plural = "auditoría"

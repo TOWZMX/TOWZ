@@ -4,9 +4,10 @@ from django.core import signing
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.conf import settings
 from django.db import transaction
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import mixins, status, viewsets
 from rest_framework.permissions import AllowAny
+from rest_framework_simplejwt.views import TokenRefreshView
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
@@ -93,6 +94,7 @@ class RegistroView(APIView):
 @extend_schema(request=sz.TokenSerializer, responses={200: None})
 class ConfirmarCorreoView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [ThrottleLogin]
     authentication_classes = []
 
     def post(self, request):
@@ -189,6 +191,12 @@ class SocialLoginView(APIView):
         if not ok:
             return error(razon, status.HTTP_403_FORBIDDEN)
         return Response(emitir_tokens(u))
+
+
+class RefrescarView(TokenRefreshView):
+    """Token refresh with the same limit as sign-in, so refresh tokens cannot be guessed at speed."""
+
+    throttle_classes = [ThrottleLogin]
 
 
 @extend_schema(request=sz.TokenSerializer, responses={204: None})
@@ -300,6 +308,7 @@ class RestablecerPasswordView(APIView):
         return Response({"detalle": "Contraseña actualizada."})
 
 
+@extend_schema_view(list=extend_schema(operation_id="usuarios_listar"), retrieve=extend_schema(operation_id="usuarios_detalle"))
 class UsuarioViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
     """Directory in Central. Staff read it (restricted roles get first name only); admin and superusuario write it."""
 
@@ -311,10 +320,14 @@ class UsuarioViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
 
     def get_queryset(self):
         qs = super().get_queryset()
+        if getattr(self, "swagger_fake_view", False):  # building the API reference: there is no signed-in user
+            return qs.none()
         rol = self.request.query_params.get("rol")
         return qs.filter(rol__in=[r for r in rol.split(",") if r]) if rol else qs
 
     def get_serializer_class(self):
+        if getattr(self, "swagger_fake_view", False):  # building the API reference: there is no signed-in user
+            return sz.UsuarioAdminSerializer
         if self.action == "create":
             return sz.UsuarioCrearSerializer
         if self.action == "partial_update":

@@ -122,11 +122,30 @@ STORAGES = {
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# Request size limits. JSON bodies are small; photos are limited by the editable settings in Django admin, and the
+# photo endpoint refuses anything over its own cap before processing. This cap is the backstop for everything else.
+DATA_UPLOAD_MAX_MEMORY_SIZE = int(os.environ.get("DATA_UPLOAD_MAX_MEMORY_SIZE", str(6 * 1024 * 1024)))
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 1000
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024  # larger uploads spool to a temp file instead of RAM
+
+# The address of Django admin. Changing it (DJANGO_ADMIN_URL=gestion-xyz/) keeps scanners off the default path.
+ADMIN_URL = os.environ.get("DJANGO_ADMIN_URL", "admin/").strip().lstrip("/")
+if ADMIN_URL and not ADMIN_URL.endswith("/"):
+    ADMIN_URL += "/"
+
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    # Baseline for everything that has no throttle of its own: per signed-in user, and per address for anonymous callers.
+    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.AnonRateThrottle", "rest_framework.throttling.UserRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {
+        "anon": os.environ.get("THROTTLE_ANON", "120/min"),
+        "user": os.environ.get("THROTTLE_USER", "900/min"),
+        "factura": os.environ.get("THROTTLE_FACTURA", "30/min"),
+        "portal": os.environ.get("THROTTLE_PORTAL", "120/min"),
+        "exportar": os.environ.get("THROTTLE_EXPORTAR", "10/min"),
+        "webhook": os.environ.get("THROTTLE_WEBHOOK", "600/min"),
         "login": os.environ.get("THROTTLE_LOGIN", "10/min"),
         "registro": os.environ.get("THROTTLE_REGISTRO", "5/min"),
         "correo": os.environ.get("THROTTLE_CORREO", "3/min"),
@@ -134,6 +153,11 @@ REST_FRAMEWORK = {
         "archivos_ver": os.environ.get("THROTTLE_ARCHIVOS_VER", "600/min"),
     },
 }
+
+if len(sys.argv) > 1 and sys.argv[1] == "test":
+    # The suite makes thousands of calls from one address; rate limits have their own focused tests (accounts/tests.py).
+    for _k in ("anon", "user", "factura", "portal", "exportar", "webhook"):
+        REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"][_k] = "1000000/min"
 
 from datetime import timedelta  # noqa: E402
 
@@ -237,13 +261,61 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Backend API for the TOWZ Cliente, Drive and Central apps.",
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "SegmentoEnum": "apps.catalogs.models.Segmento",
+        "MetodoPagoEnum": "apps.orders.models.MetodoPago",
+        "MetodoPagoCentralEnum": [("efectivo", "efectivo"), ("credito_ppd", "credito_ppd")],
+    },
 }
 
 # Behind Railway's proxy, trust the forwarded protocol and harden cookies outside debug.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_HTTPONLY = True
     SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", True)
     SECURE_REDIRECT_EXEMPT = [r"^api/health/$"]
-    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "0"))
+    # HSTS: 30 days by default. Raise it (DJANGO_HSTS_SECONDS=31536000) once production has run cleanly for a while.
+    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", str(30 * 24 * 3600)))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("DJANGO_HSTS_SUBDOMAINS", False)
+    SECURE_HSTS_PRELOAD = False
+    # Two deploy-check warnings are deliberate: subdomains stay off until every towz.mx subdomain is known to be HTTPS-only,
+    # and preload is a one-way door that is not wanted yet.
+    SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
+
+# Logs go to the console (Railway collects them). Never put tokens, passwords, card data or personal data in a log line:
+# log ids and codes. Request bodies are never logged. Set LOG_LEVEL=DEBUG only while investigating something.
+LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO").upper()
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"linea": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
+    "handlers": {"consola": {"class": "logging.StreamHandler", "formatter": "linea"}},
+    "root": {"handlers": ["consola"], "level": LOG_LEVEL},
+    "loggers": {
+        "django.request": {"handlers": ["consola"], "level": "WARNING", "propagate": False},
+        "django.db.backends": {"handlers": ["consola"], "level": "WARNING", "propagate": False},  # never log SQL (it carries data)
+        "django.security.DisallowedHost": {"handlers": [], "propagate": False},  # scanners hitting the raw address are noise
+    },
+}
+
+# Error reporting. Off unless SENTRY_DSN is set. No personal data is sent, and no traces.
+SENTRY_DSN = os.environ.get("SENTRY_DSN", "")
+if SENTRY_DSN:
+    try:
+        import sentry_sdk
+
+        sentry_sdk.init(
+            dsn=SENTRY_DSN,
+            environment=os.environ.get("SENTRY_ENVIRONMENT", "production"),
+            release=os.environ.get("RAILWAY_GIT_COMMIT_SHA", "") or None,
+            send_default_pii=False,
+            traces_sample_rate=0.0,
+        )
+    except ImportError:  # the package is in requirements.txt; if it is missing, the server must still start
+        pass

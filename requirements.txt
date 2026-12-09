@@ -12,3 +12,4 @@ Pillow>=11,<13
 boto3>=1.35,<2
 django-storages>=1.14,<2
 django-cors-headers>=4.7,<5
+sentry-sdk>=2.19,<3

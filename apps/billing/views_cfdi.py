@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import RolUsuario
 from apps.accounts.permissions import EsAdminOSuperior
 from apps.audit.service import registrar
+from apps.core.throttles import ThrottleFactura
 from apps.core.validators import rfc_validator
 from apps.orders.models import EstatusOrden, MetodoPago, Orden
 
@@ -65,6 +66,8 @@ def _forma_pago(o: Orden) -> tuple[str, str]:
 
 
 class FacturarOrdenView(APIView):
+    throttle_classes = [ThrottleFactura]
+
     @extend_schema(request=SolicitudFacturaSerializer, responses={201: None})
     def post(self, request, pk):
         orden = get_object_or_404(Orden.objects.select_related("cliente"), pk=pk)
@@ -132,6 +135,7 @@ def _refrescar(f: FacturaCfdi, proveedor) -> None:
 
 
 class FacturasDeOrdenView(APIView):
+    @extend_schema(responses={200: None})
     def get(self, request, pk):
         orden = get_object_or_404(Orden, pk=pk)
         if not _puede(request.user, orden):
@@ -147,6 +151,9 @@ class FacturasDeOrdenView(APIView):
 class ActualizarFacturaView(APIView):
     """Same check the list does, on demand for one invoice (the Central screen's refresh button)."""
 
+    throttle_classes = [ThrottleFactura]
+
+    @extend_schema(request=None, responses={200: None})
     def post(self, request, pk):
         f = get_object_or_404(FacturaCfdi.objects.select_related("orden"), pk=pk)
         if not _puede(request.user, f.orden):
@@ -156,6 +163,7 @@ class ActualizarFacturaView(APIView):
 
 
 class ArchivoFacturaView(APIView):
+    @extend_schema(responses={200: None})
     def get(self, request, pk, tipo):
         if tipo not in ("pdf", "xml"):
             return _err("tipo_invalido")
@@ -188,6 +196,7 @@ class CancelarFacturaSerializer(serializers.Serializer):
 
 class CancelarFacturaView(APIView):
     permission_classes = [EsAdminOSuperior]
+    throttle_classes = [ThrottleFactura]
 
     @extend_schema(request=CancelarFacturaSerializer, responses={200: None})
     def post(self, request, pk):
