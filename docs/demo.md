@@ -97,3 +97,15 @@ CLABE for "Grúas Demo MTY". It is safe to run again (fixed folios `TWD-...`). D
 2. **Crear pagos**, then **Marcar como pagado** with any tracking key (for example `DEMO-SPEI-001`).
 3. Tab **Efectivo**: the cash balance dropped by what was offset.
 Staging only picks the trips up after the backend redeploys and the seed runs again (it runs at startup while `DEMO_SEED=true`).
+
+## Central Control Panel on the server (9 Dec 2026)
+Connected: Condiciones, Costos, Días festivos, Usuarios, Logs, Agenda (tab and bulk import). Reading is open to admins;
+changing is for the superuser (Usuarios and Agenda: admins too). Every change is in the audit trail (tab Logs).
+- Weekend surcharge is a fixed window (Friday 17:00 to Monday 05:00 by default) with its own %; hour windows follow a
+  smooth curve up to a maximum %. Night windows exist too. This differs from the designer's Panel (day picker, flat %).
+- Only 2026 holidays are loaded. 2027 onwards must be added in the Días festivos tab (or by CSV).
+- Not connected: Buzón de sugerencias (no backend design), Vehículos and Industrial catalogs (table exists, empty;
+  seed from the designer's CSVs and expose a read endpoint first).
+- **Staff invitations do not work yet.** The backend creates staff accounts with an emailed link to set a password, but
+  no email provider is configured and no app has the `/restablecer` page that link opens. Use the demo accounts
+  or `bootstrap_superusuario` until that is built.
