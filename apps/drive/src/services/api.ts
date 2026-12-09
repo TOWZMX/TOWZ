@@ -6,6 +6,8 @@
    - Todos los errores llegan como ApiError con `codigo` (el que manda el backend).
    ===================================================================================== */
 
+import { Capacitor, CapacitorHttp } from "@capacitor/core";
+
 const BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? "").replace(/\/+$/, "");
 const K_ACCESS = "towz_access";
 const K_REFRESH = "towz_refresh";
@@ -136,18 +138,37 @@ export const apiDrive = {
   async login(correo: string, password: string): Promise<UsuarioApi> {
     const j = await peticion("/auth/login/", { cuerpo: { correo, password, app: "drive" }, auth: false });
     tokens.guardar(j.access, j.refresh);
+    window.dispatchEvent(new Event("towz:sesion-iniciada")); // pushNativo.ts registra el teléfono para notificaciones
     return j.usuario;
   },
   async logout() {
     const refresh = tokens.refresh;
+    const tp = ls.get("towz_push_token"); // este teléfono deja de recibir avisos de esta cuenta
+    if (tp) { try { await peticion("/dispositivos/baja/", { cuerpo: { token: tp } }); } catch { /* sin red o ya no existía */ } ls.del("towz_push_token"); }
     try { if (refresh) await peticion("/auth/logout/", { cuerpo: { refresh } }); } catch { /* ya expirada */ }
     tokens.borrar();
+    ls.del("towz_cola_offline"); // lo pendiente es de la sesión que se cierra; no debe salir con otra cuenta
   },
   misUnidades: () => peticion<UnidadApi[]>("/unidades/mis-unidades/"),
   estatusUnidad: (unidad: string, estatus_operativo: string) =>
     peticion("/unidades/estatus/", { cuerpo: { unidad, estatus_operativo } }),
   ubicacion: (unidad: string, lat: number, lng: number) =>
     peticion("/unidades/ubicacion/", { cuerpo: { unidad, pings: [{ lat: lat.toFixed(6), lng: lng.toFixed(6), ts: new Date().toISOString() }] } }),
+  /** Uno o varios pings con la hora del teléfono (lote que sale de la cola sin conexión).
+      En la app instalada va por HTTP nativo: el WebView de Android frena las peticiones normales tras 5 min en segundo plano */
+  async ubicaciones(unidad: string, pings: { lat: number; lng: number; velocidad_kmh?: number; ts: string }[]) {
+    const cuerpo = { unidad, pings: pings.map(p => ({ lat: p.lat.toFixed(6), lng: p.lng.toFixed(6), ts: p.ts, ...(p.velocidad_kmh != null ? { velocidad_kmh: p.velocidad_kmh } : {}) })) };
+    if (BASE && Capacitor.isNativePlatform() && tokens.access) {
+      let r;
+      try {
+        r = await CapacitorHttp.post({ url: `${BASE}/api/unidades/ubicacion/`, headers: { "Content-Type": "application/json", Authorization: `Bearer ${tokens.access}` }, data: cuerpo });
+      } catch { throw new ApiError(0, "sin_conexion"); }
+      if (r.status >= 200 && r.status < 300) return r.data;
+      if (r.status !== 401) throw new ApiError(r.status, (r.data && (r.data.codigo || r.data.code)) || `http_${r.status}`, r.data);
+      // 401: el token de acceso venció; la petición normal sabe renovarlo
+    }
+    return peticion("/unidades/ubicacion/", { cuerpo });
+  },
   ofertas: () => peticion<OrdenOperadorApi[]>("/ordenes/ofertas/"),
   ordenes: () => peticion<any>("/ordenes/").then(r => (Array.isArray(r) ? r : r?.results ?? []) as OrdenOperadorApi[]),
   aceptar: (id: string, unidad: string) => peticion<OrdenOperadorApi>(`/ordenes/${id}/aceptar/`, { cuerpo: { unidad } }),

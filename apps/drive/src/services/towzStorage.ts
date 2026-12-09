@@ -21,6 +21,7 @@
 
 import { SCHEMA_VERSION } from "../types/towzSchema";
 import { apiDrive, hayApi, ApiError, esDocumentosVencidos } from "./api";
+import { avanzarConCola, enviarPing } from "./colaEnvio";
 import type { UsuarioApi, UnidadApi, OrdenOperadorApi } from "./api";
 import type {
   Organizacion, Usuario, UnidadFlotilla, Orden, ManiobraEvidencia,
@@ -332,7 +333,7 @@ export const db = {
     },
     async ping(id: string, lat: number, lng: number, velocidadKmh?: number): Promise<void> {
       const extra = { lat, lng, velocidad_kmh: velocidadKmh, ultimo_ping_ts: new Date().toISOString() };
-      if (hayApi) { ultimaPosicion = { lat, lng }; try { await apiDrive.ubicacion(id, lat, lng); } catch { /* reintenta en el siguiente ping */ } return; }
+      if (hayApi) { ultimaPosicion = { lat, lng }; await enviarPing(id, lat, lng, velocidadKmh); return; }
       if (hayBackend) { await api(`/unidades/${id}/ping`, { method: "POST", body: JSON.stringify(extra) }); }
       const unidad = await unidadesLocal.obtener(id);
       if (unidad) await unidadesLocal.guardar({ ...unidad, ...extra });
@@ -380,7 +381,7 @@ export const db = {
           catch (e) { if (e instanceof ApiError && e.codigo === "usa_soltar_antes_de_recoger") await apiDrive.soltar(id); else throw e; }
         } else {
           if (estatus === "completada") await evidenciaEnCurso.get(id); // la evidencia debe estar guardada antes de cerrar
-          await apiDrive.avanzar(id, estatus, ultimaPosicion?.lat, ultimaPosicion?.lng);
+          await avanzarConCola(id, estatus, ultimaPosicion?.lat, ultimaPosicion?.lng);
         }
         return;
       }

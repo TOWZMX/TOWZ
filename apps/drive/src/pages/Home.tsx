@@ -10,6 +10,7 @@ import { iniciarNotificaciones, notificar } from "../utils/notificaciones";
 import { AGENCIAS_NL, CORRALONES_PRIVADOS, MUNICIPIOS_NL, DEPENDENCIAS_GOBIERNO, ASEGURADORAS_NL, COLORES, RAZONES, RAZONES_CANCELACION } from "../data/listasCentral";
 import { apiDrive, hayApi, esDocumentosVencidos, mensajeDocumentosVencidos, textoDocumento } from "../services/api";
 import { db, auth, realtime, validarSchema, leerCentralCfg, guardarSesion, API_URL, bootstrapSuperusuario, haySuperusuarioEnv, cargarBootstrapRuntime } from "../services/towzStorage";
+import { esNativo, iniciarGpsNativo } from "../services/gpsNativo";
 /* ⚠ SEED DEMO ***TEMPORAL*** — borrar import + llamada al terminar la revisión
    (ver instrucciones en src/services/seedDemoTemporal.ts) */
 import { seedDemoTemporal } from "../services/seedDemoTemporal";
@@ -814,6 +815,7 @@ export default function Home() {
         (lat, lng) => { setPosicion({ lat, lng }); setVelocidadKmh(0); };
       return;
     }
+    if (esNativo) return; // en la app instalada manda el GPS en segundo plano (efecto de abajo)
     if (!navigator.geolocation?.watchPosition) return;
     try {
       navigator.geolocation.watchPosition(
@@ -833,8 +835,42 @@ export default function Home() {
     } catch { /* geolocalización no disponible (sandbox) */ }
   }, [paso]);
 
+  /* App instalada (Android): GPS con servicio en primer plano, sigue con la pantalla apagada mientras
+     el conductor está disponible o en un servicio. Los pings salen desde aquí (no desde un temporizador de React,
+     que el sistema frena en segundo plano) y, si el teléfono no se mueve, se repite el último cada intervalo. */
+  const unidadRef = useRef(unidad);
+  useEffect(() => { unidadRef.current = unidad; }, [unidad]);
+  const cfgPingRef = useRef(cfg.pingGpsSegundos);
+  useEffect(() => { cfgPingRef.current = cfg.pingGpsSegundos; }, [cfg.pingGpsSegundos]);
+  const enSegundoPlano = disponible || viaje != null;
+  const gpsNativoActivo = esNativo && !!usuario && paso !== "splash" && paso !== "login";
+  useEffect(() => {
+    if (!gpsNativoActivo) return;
+    let ultimo: { lat: number; lng: number; kmh: number } | null = null;
+    let ultimoPing = 0;
+    const enviar = () => {
+      const u = unidadRef.current;
+      if (!u || !ultimo) return;
+      ultimoPing = Date.now();
+      void db.unidades.ping(u.id, ultimo.lat, ultimo.lng, Math.round(ultimo.kmh));
+    };
+    const detener = iniciarGpsNativo({ segundoPlano: enSegundoPlano }, f => {
+      const kmh = f.velocidadKmh ?? 0;
+      ultimo = { lat: f.lat, lng: f.lng, kmh };
+      setPosicion({ lat: f.lat, lng: f.lng });
+      if (f.velocidadKmh != null) {
+        setVelocidadKmh(kmh);
+        if (pasoRef.current === "navDestino") setTelemetria(v => [...v.slice(-400), { ts: Date.now(), kmh: Math.round(kmh) }]);
+      }
+      if (Date.now() - ultimoPing >= cfgPingRef.current * 1000) enviar();
+    });
+    const t = setInterval(() => { if (Date.now() - ultimoPing >= cfgPingRef.current * 1000) enviar(); }, 5000);
+    return () => { detener(); clearInterval(t); };
+  }, [gpsNativoActivo, enSegundoPlano]);
+
   /* Telemetría GPS → unidades_flotilla (ping según intervalo de Central, 5-60 s) */
   useEffect(() => {
+    if (esNativo) return; // en la app instalada los pings salen del efecto de arriba
     if (!usuario || !unidad || !posicion || paso === "splash" || paso === "login") return;
     const ping = () => void db.unidades.ping(unidad.id, posicion.lat, posicion.lng, Math.round(velocidadKmh));
     ping();

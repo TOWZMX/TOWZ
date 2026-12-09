@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">TOWZ Drive</string>
+    <string name="title_activity_main">TOWZ Drive</string>
+    <string name="package_name">mx.towz.drive</string>
+    <string name="custom_url_scheme">mx.towz.drive</string>
+    <!-- Foreground-service notification of the background-location plugin (shown while the driver is on duty) -->
+    <string name="capacitor_background_geolocation_notification_channel_name">TOWZ Drive en servicio</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">TOWZ</string>
+    <string name="title_activity_main">TOWZ</string>
+    <string name="package_name">mx.towz.cliente</string>
+    <string name="custom_url_scheme">mx.towz.cliente</string>
+</resources>

@@ -111,6 +111,7 @@ export const api = {
   async login(correo: string, password: string): Promise<UsuarioApi> {
     const j = await peticion("/auth/login/", { cuerpo: { correo, password, app: "cliente" }, auth: false });
     tokens.guardar(j.access, j.refresh);
+    window.dispatchEvent(new Event("towz:sesion-iniciada")); // pushNativo.ts registra el teléfono para notificaciones
     return j.usuario;
   },
   registro: (d: { correo: string; password: string; nombre_pila: string; apellidos?: string; telefono?: string }) =>
@@ -121,6 +122,8 @@ export const api = {
   yo: () => peticion<UsuarioApi>("/auth/me/"),
   async logout() {
     const refresh = tokens.refresh;
+    const tp = ls.get("towz_push_token"); // este teléfono deja de recibir avisos de esta cuenta
+    if (tp) { try { await peticion("/dispositivos/baja/", { cuerpo: { token: tp } }); } catch { /* sin red o ya no existía */ } ls.del("towz_push_token"); }
     try { if (refresh) await peticion("/auth/logout/", { cuerpo: { refresh } }); } catch { /* ya expirada */ }
     tokens.borrar();
   },
