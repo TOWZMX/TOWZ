@@ -3,6 +3,8 @@
    Estado vacío elegante cuando no hay unidades en línea.
    ============================================================================= */
 
+import OrdenTelefono from "./OrdenTelefono";
+import { hayApi } from "../services/api";
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -115,6 +117,7 @@ export default function MapaTowz({ yo }: { yo: string }) {
 
   /* Nuevo Servicio */
   const [nuevoServicio, setNuevoServicio] = useState(false);
+  const [telefono, setTelefono] = useState(false); // con servidor, "Nuevo Servicio" abre la orden por teléfono real
   const [origen, setOrigen] = useState<Punto>(null);
   const [destino, setDestino] = useState<Punto>(null);
   const [origenTxt, setOrigenTxt] = useState("");
@@ -140,7 +143,7 @@ export default function MapaTowz({ yo }: { yo: string }) {
           const orden = ordenes.find(o => o.unidad_id === u.id && !["completada", "liquidada", "cancelada"].includes(o.estatus));
           return {
             id: u.id,
-            chofer: op ? `${op.nombre_pila} ${op.apellidos}`.trim() : u.numero_economico,
+            chofer: op ? `${op.nombre_pila} ${op.apellidos}`.trim() : ((u as { operador_nombre?: string }).operador_nombre ?? u.numero_economico),
             estado: mapEstatusUnidad(u),
             lat: u.lat ?? 25.67,
             lng: u.lng ?? -100.31,
@@ -341,10 +344,11 @@ export default function MapaTowz({ yo }: { yo: string }) {
         </div>
       )}
 
+      {telefono && <OrdenTelefono onCerrar={() => setTelefono(false)} onCreada={() => setTelefono(false)} />}
       {/* Panel IZQUIERDO — Nuevo Servicio */}
       <div className="absolute left-5 top-5 bottom-5 w-[400px] z-[600] flex flex-col">
         <div className="bg-neutral-900/90 backdrop-blur-md border border-neutral-800/80 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-full">
-          <button onClick={() => { setNuevoServicio(v => !v); setSel(null); cancelarOferta(); setEligiendo(""); }}
+          <button onClick={() => { if (hayApi) { setTelefono(true); return; } setNuevoServicio(v => !v); setSel(null); cancelarOferta(); setEligiendo(""); }}
             className={`flex items-center justify-between px-5 py-4 font-bold text-sm transition active:scale-[0.99] ${nuevoServicio ? "bg-orange-600 text-white" : "text-orange-400 hover:bg-neutral-800/60"}`}>
             <span className="flex items-center gap-2"><Zap className="w-4 h-4" /> Nuevo Servicio</span>
             <span className="text-[10px] opacity-70">{nuevoServicio ? "cerrar" : "cotizar / crear orden"}</span>

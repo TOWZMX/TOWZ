@@ -5,13 +5,15 @@
    ============================================================================= */
 
 import { useEffect, useState } from "react";
-import { Map, ClipboardList, BookUser, ShieldCheck, ChevronDown, LogOut, UserRound, Activity } from "lucide-react";
+import { Map, ClipboardList, BookUser, ShieldCheck, ChevronDown, LogOut, UserRound, Activity, Wallet } from "lucide-react";
 import Login from "../central/Login";
 import MapaTowz from "../central/MapaTowz";
 import Ordenes from "../central/Ordenes";
 import Agenda from "../central/Agenda";
 import PanelControl from "../central/PanelControl";
 import Perfil from "../central/Perfil";
+import Efectivo from "../central/Efectivo";
+import { apiCentral, hayApi, EVENTO_SESION_EXPIRADA } from "../services/api";
 import MonitorTowz from "../central/MonitorTowz";
 import { cerrarSesion, guardarUi, leerInternos, leerSesion, leerUi, tocarSesion, type Sesion } from "../central/datos";
 import { emitirEvento, escucharEventos, type EventoBus } from "../utils/syncLog";
@@ -37,6 +39,7 @@ const MODULOS = [
   { id: "mapa", nombre: "Mapa TOWZ", icono: Map },
   { id: "ordenes", nombre: "Órdenes", icono: ClipboardList },
   { id: "agenda", nombre: "Agenda", icono: BookUser },
+  { id: "efectivo", nombre: "Efectivo", icono: Wallet, soloServidor: true },
   { id: "monitor", nombre: "Monitor TOWZ", icono: Activity, soloMonitor: true },
   { id: "panel", nombre: "Panel De Control", icono: ShieldCheck, soloSuper: true },
 ] as const;
@@ -80,6 +83,12 @@ export default function Home() {
     return () => desubs.forEach(d => d());
   }, [sesion]);
 
+  /* Sesión vencida en el servidor (refresco caducado): vuelve al acceso */
+  useEffect(() => {
+    const salir = () => { cerrarSesion(); setSesion(null); };
+    window.addEventListener(EVENTO_SESION_EXPIRADA, salir);
+    return () => window.removeEventListener(EVENTO_SESION_EXPIRADA, salir);
+  }, []);
   /* Toca sesión en cada interacción */
   useEffect(() => {
     const tocar = () => tocarSesion();
@@ -101,6 +110,7 @@ export default function Home() {
           <p className="text-orange-500 text-xs font-black tracking-[0.3em]">CENTRAL</p>
         </div>
         {MODULOS.filter(m =>
+          (!("soloServidor" in m && m.soloServidor) || (hayApi && sesion.rol !== "soporte")) &&
           (!("soloSuper" in m && m.soloSuper) || esSuper) &&
           (!("soloMonitor" in m && m.soloMonitor) || puedeMonitor)
         ).map(m => (
@@ -130,7 +140,7 @@ export default function Home() {
                 <p className="px-3 py-2 text-xs text-neutral-500">{sesion.correo}</p>
                 <button onClick={() => { setViendoPerfil(true); setMenuPerfil(false); }}
                   className="w-full text-left px-3 py-2.5 rounded-xl text-sm text-neutral-200 hover:bg-neutral-800 active:scale-[0.98] transition">Perfil</button>
-                <button onClick={() => { cerrarSesion(); emitirEvento("logout", "central", { correo: sesion.correo }); setSesion(null); }}
+                <button onClick={() => { cerrarSesion(); if (hayApi) void apiCentral.logout(); emitirEvento("logout", "central", { correo: sesion.correo }); setSesion(null); }}
                   className="w-full text-left px-3 py-2.5 rounded-xl text-sm text-red-400 hover:bg-red-500/10 flex items-center gap-2 active:scale-[0.98] transition">
                   <LogOut className="w-4 h-4" /> Cerrar sesión</button>
               </div>
@@ -143,6 +153,7 @@ export default function Home() {
       <main className="flex-1 min-h-0 relative">
         {modulo === "mapa" && <MapaTowz yo={sesion.correo} />}
         {modulo === "ordenes" && <Ordenes />}
+        {modulo === "efectivo" && hayApi && <Efectivo />}
         {modulo === "agenda" && <Agenda rol={sesion.rol} yo={sesion.correo} />}
         {modulo === "monitor" && puedeMonitor && <MonitorTowz key="monitor" />}
         {modulo === "panel" && esSuper && <PanelControl yo={sesion.correo} />}

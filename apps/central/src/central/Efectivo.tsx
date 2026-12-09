@@ -1,0 +1,77 @@
+/* ================= CUENTA DE EFECTIVO — TOWZ CENTRAL =================
+   Cuánto debe cada socio de flotilla a TOWZ por viajes cobrados en efectivo.
+   Saldo positivo = el socio debe a TOWZ. Al pasar el límite, sus viajes en efectivo se suspenden solos. */
+import { useEffect, useState } from "react";
+import { Wallet, AlertTriangle } from "lucide-react";
+import { apiCentral, type CuentaEfectivoApi } from "../services/api";
+import { mxn } from "./datos";
+
+const TIPO: Record<string, string> = {
+  cobro_efectivo: "Cobro en efectivo", pago_socio: "Pago al socio", pago_a_towz: "Pago a TOWZ", ajuste: "Ajuste", liquidacion: "Liquidación",
+};
+
+export default function Efectivo() {
+  const [cuentas, setCuentas] = useState<CuentaEfectivoApi[] | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    const cargar = () => apiCentral.cuentasEfectivo().then(c => { if (vivo) { setCuentas(c); setError(false); } }).catch(() => { if (vivo) setError(true); });
+    void cargar();
+    const t = setInterval(cargar, 8000);
+    return () => { vivo = false; clearInterval(t); };
+  }, []);
+
+  return (
+    <div className="h-full overflow-y-auto p-6 lg:p-10 2xl:px-20 space-y-5">
+      <div>
+        <p className="text-white text-xl font-bold">Cuenta de efectivo</p>
+        <p className="text-neutral-500 text-xs mt-1">Lo que cada socio debe a TOWZ por viajes cobrados en efectivo. Al pasar su límite se suspenden sus viajes en efectivo.</p>
+      </div>
+      {error && <p className="text-red-400 text-sm">No se pudo leer la cuenta. Reintentando…</p>}
+      {cuentas && cuentas.length === 0 && (
+        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-8 text-center">
+          <Wallet className="w-8 h-8 text-orange-400 mx-auto mb-2" />
+          <p className="text-neutral-400 text-sm font-semibold">Aún no hay socios de flotilla</p>
+        </div>
+      )}
+      <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(360px, 1fr))" }}>
+        {cuentas?.map(c => {
+          const pct = Math.min(100, Math.max(0, Number(c.usado_pct)));
+          const color = c.efectivo_suspendido ? "bg-red-500" : pct >= 80 ? "bg-amber-500" : "bg-green-500";
+          return (
+            <div key={c.organizacion} className="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-white font-bold">{c.nombre}</p>
+                  <p className="text-neutral-500 text-xs mt-0.5">Límite {mxn(Number(c.limite))}</p>
+                </div>
+                {c.efectivo_suspendido && (
+                  <span className="text-[10px] font-bold px-2 py-1 rounded-full border bg-red-500/20 text-red-300 border-red-500/40 flex items-center gap-1">
+                    <AlertTriangle className="w-3 h-3" /> Efectivo suspendido
+                  </span>
+                )}
+              </div>
+              <div>
+                <p className="text-3xl font-bold text-white">{mxn(Number(c.saldo))}</p>
+                <p className="text-neutral-500 text-[11px] mt-0.5">{Number(c.saldo) > 0 ? "debe a TOWZ" : "sin adeudo"}</p>
+              </div>
+              <div className="h-2 rounded-full bg-neutral-800 overflow-hidden"><div className={`h-full ${color} transition-all`} style={{ width: `${pct}%` }} /></div>
+              <p className="text-neutral-500 text-[11px]">{pct.toFixed(0)}% del límite usado</p>
+              {c.movimientos.length > 0 && (
+                <div className="pt-2 border-t border-neutral-800 space-y-1.5">
+                  <p className="text-neutral-500 text-[11px] font-bold tracking-wider uppercase">Últimos movimientos</p>
+                  {c.movimientos.map((m, i) => (
+                    <div key={i} className="flex items-center justify-between text-xs">
+                      <span className="text-neutral-400">{TIPO[m.tipo] ?? m.tipo}{m.folio ? ` · ${m.folio}` : ""}</span>
+                      <span className={Number(m.monto) >= 0 ? "text-amber-300" : "text-green-300"}>{mxn(Number(m.monto))}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

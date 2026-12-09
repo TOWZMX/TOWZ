@@ -5,7 +5,8 @@
    ===================================================================================== */
 
 import { db } from "../services/towzStorage";
-import type { Usuario, Orden as OrdenV2 } from "../types/towzSchema";
+import { apiCentral, hayApi } from "../services/api";
+import type { Usuario } from "../types/towzSchema";
 
 /* ===== ROLES (compat v1) ===== */
 export type RolInterno = "superusuario" | "administrador" | "soporte";
@@ -140,29 +141,31 @@ export function agregarSugerencia(s: Sugerencia): void {
 }
 
 /* ===== ÓRDENES (v1 view — lee del adapter v2) ===== */
-export type EstatusOrden = "solicitada" | "por_central" | "completada" | "liquidada" | "cancelada";
+export type EstatusOrden = "buscando" | "asignada" | "en_origen" | "maniobra" | "en_traslado" | "descenso" | "completada" | "liquidada" | "cancelada";
+export const ESTATUS_ORDEN: EstatusOrden[] = ["buscando", "asignada", "en_origen", "maniobra", "en_traslado", "descenso", "completada", "liquidada", "cancelada"];
+export type Desglose = { socio: number; towz: number; api: number; operador: number; payoutEstatus: string; metodoPago: string; estatusPago: string; cancelacionCargo: number };
 export type Orden = { folio: string; fecha: string; cliente: string; chofer: string; vehiculo: string;
-  origen: string; destino: string; km: number; total: number; estatus: EstatusOrden };
+  origen: string; destino: string; km: number; total: number; estatus: EstatusOrden;
+  id?: string; canal?: string; unidad?: string; urlRastreo?: string; desglose?: Desglose };
 export const NOMBRE_ESTATUS: Record<EstatusOrden, string> = {
-  solicitada: "Solicitada", por_central: "Por Central", completada: "Completada", liquidada: "Liquidada", cancelada: "Cancelada" };
-
-function mapEstatusV2aV1(e: OrdenV2["estatus"]): EstatusOrden {
-  switch (e) {
-    case "buscando": return "solicitada";
-    case "asignada": return "por_central";
-    case "en_origen":
-    case "maniobra":
-    case "en_traslado":
-    case "descenso": return "por_central";
-    case "completada": return "completada";
-    case "liquidada": return "liquidada";
-    case "cancelada": return "cancelada";
-    default: return "solicitada";
-  }
-}
+  buscando: "Buscando", asignada: "Asignada", en_origen: "Hacia el origen", maniobra: "En maniobra", en_traslado: "En traslado",
+  descenso: "Descenso", completada: "Completada", liquidada: "Liquidada", cancelada: "Cancelada" };
 
 export async function leerOrdenes(): Promise<Orden[]> {
   try {
+    if (hayApi) {
+      const n = (v: string | null | undefined) => (v == null ? 0 : Number(v));
+      return (await apiCentral.ordenes()).map(o => ({
+        id: o.id, folio: o.folio_global ?? "Sin folio", fecha: (o.ts_solicitud ?? "").slice(0, 10),
+        cliente: o.cliente_info?.nombre_pila ?? "—", chofer: o.operador_info?.nombre_pila ?? "—",
+        vehiculo: o.tipo_unidad, origen: o.origen_direccion, destino: o.destino_direccion,
+        km: Number(o.distancia_estimada_km ?? 0), total: n(o.total_final), estatus: o.estatus as EstatusOrden,
+        canal: o.canal_origen, unidad: o.unidad_info ? `${o.unidad_info.numero_economico} · ${o.unidad_info.placas}` : undefined,
+        urlRastreo: o.share_token ? `${((import.meta.env.VITE_CLIENTE_URL as string | undefined) ?? "").replace(/\/+$/, "")}/rastreo/${o.share_token}` : undefined,
+        desglose: { socio: n(o.payout_socio_monto), towz: n(o.payout_towz_monto), api: n(o.payout_api_monto), operador: n(o.payout_operador_monto),
+          payoutEstatus: o.payout_estatus, metodoPago: o.metodo_pago, estatusPago: o.estatus_pago, cancelacionCargo: n(o.cancelacion_cargo) },
+      }));
+    }
     const ordenes = await db.ordenes.listar();
     return ordenes.map(o => ({
       folio: o.folio_global,
@@ -174,7 +177,7 @@ export async function leerOrdenes(): Promise<Orden[]> {
       destino: o.destino_direccion,
       km: o.distancia_estimada_km ?? 0,
       total: o.total_final ?? 0,
-      estatus: mapEstatusV2aV1(o.estatus),
+      estatus: o.estatus as EstatusOrden,
     }));
   } catch { return []; }
 }

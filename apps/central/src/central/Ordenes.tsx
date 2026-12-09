@@ -8,7 +8,9 @@ import { Search, Download, CalendarDays, BarChart3, List, Flame, ClipboardList }
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { TILE_ATRIBUCION, TILE_URL } from "../utils/mapConfig";
-import { guardarUi, leerOrdenes, leerUi, mxn, NOMBRE_ESTATUS, type EstatusOrden } from "./datos";
+import { ESTATUS_ORDEN, guardarUi, leerOrdenes, leerUi, mxn, NOMBRE_ESTATUS, type EstatusOrden, type Orden as OrdenFila } from "./datos";
+import DetalleOrden from "./DetalleOrden";
+import OrdenTelefono from "./OrdenTelefono";
 import { puntosCalorDesdeOrdenes, horasPicoDesdeOrdenes, resumenHorasPico, avenidasTopDesdeOrdenes } from "./heat";
 
 function iconoCalor(peso: number) {
@@ -96,7 +98,8 @@ function VistaMapaCalor() {
 }
 
 const COLORES_EST: Record<EstatusOrden, string> = {
-  solicitada: "#eab308", por_central: "#f97316", completada: "#22c55e", liquidada: "#10b981", cancelada: "#ef4444",
+  buscando: "#eab308", asignada: "#f59e0b", en_origen: "#f97316", maniobra: "#fb923c", en_traslado: "#38bdf8", descenso: "#818cf8",
+  completada: "#22c55e", liquidada: "#10b981", cancelada: "#ef4444",
 };
 const fmtK = (n: number) => n >= 1000 ? `$${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `$${Math.round(n)}`;
 
@@ -130,7 +133,7 @@ function VistaGraficas({ ordenes, diasHist, setDiasHist }: { ordenes: Awaited<Re
 
   const porEstatus = useMemo(() => {
     const ini = ISO(new Date(Date.now() - (diasHist - 1) * 864e5));
-    const c: Record<EstatusOrden, number> = { solicitada: 0, por_central: 0, completada: 0, liquidada: 0, cancelada: 0 };
+    const c = Object.fromEntries(ESTATUS_ORDEN.map(e => [e, 0])) as Record<EstatusOrden, number>;
     ordenes.forEach(o => { if (o.fecha >= ini) c[o.estatus] += 1; });
     return c;
   }, [ordenes, diasHist]);
@@ -264,10 +267,14 @@ function VistaGraficas({ ordenes, diasHist, setDiasHist }: { ordenes: Awaited<Re
   );
 }
 
-const EST_PILLS: ("todas" | EstatusOrden)[] = ["todas", "solicitada", "por_central", "completada", "liquidada", "cancelada"];
+const EST_PILLS: ("todas" | EstatusOrden)[] = ["todas", ...ESTATUS_ORDEN];
 const COLOR_EST: Record<EstatusOrden, string> = {
-  solicitada: "bg-yellow-500/20 text-yellow-300 border-yellow-500/40",
-  por_central: "bg-orange-500/20 text-orange-300 border-orange-500/40",
+  buscando: "bg-yellow-500/20 text-yellow-300 border-yellow-500/40",
+  asignada: "bg-amber-500/20 text-amber-300 border-amber-500/40",
+  en_origen: "bg-orange-500/20 text-orange-300 border-orange-500/40",
+  maniobra: "bg-orange-400/20 text-orange-200 border-orange-400/40",
+  en_traslado: "bg-sky-500/20 text-sky-300 border-sky-500/40",
+  descenso: "bg-indigo-500/20 text-indigo-300 border-indigo-500/40",
   completada: "bg-green-500/20 text-green-300 border-green-500/40",
   liquidada: "bg-emerald-600/20 text-emerald-300 border-emerald-500/40",
   cancelada: "bg-red-500/20 text-red-300 border-red-500/40",
@@ -287,9 +294,14 @@ export default function Ordenes() {
   const [diasHist, setDiasHistState] = useState<number>(() => leerUi().ordenesDias || 30);
   const setDiasHist = (d: number) => { setDiasHistState(d); guardarUi({ ordenesDias: d }); };
 
+  const [detalle, setDetalle] = useState<OrdenFila | null>(null);
+  const [nueva, setNueva] = useState(false);
+  const recargar = () => leerOrdenes().then(o => { setOrdenes(o); setCargando(false); }).catch(() => setCargando(false));
   useEffect(() => {
     setCargando(true);
-    leerOrdenes().then(o => { setOrdenes(o); setCargando(false); }).catch(() => setCargando(false));
+    void recargar();
+    const t = setInterval(() => void recargar(), 5000); // con servidor, la lista se mantiene al día sola
+    return () => clearInterval(t);
   }, []);
 
   const filtradas = useMemo(() => ordenes.filter(o => {
@@ -306,7 +318,7 @@ export default function Ordenes() {
       total: ordenes.length,
       semana: sem.length,
       km: ordenes.reduce((s, o) => s + (o.estatus === "completada" || o.estatus === "liquidada" ? o.km : 0), 0),
-      cotizaciones: ordenes.filter(o => o.fecha >= ISO(new Date(Date.now() - 7 * 864e5)) && o.estatus === "solicitada").length,
+      cotizaciones: ordenes.filter(o => o.fecha >= ISO(new Date(Date.now() - 7 * 864e5)) && o.estatus === "buscando").length,
     };
   }, [ordenes]);
 
@@ -370,6 +382,9 @@ export default function Ordenes() {
           <input type="date" value={desde} onChange={e => setDesde(e.target.value)} className="h-10 rounded-xl bg-neutral-800 border border-neutral-700 px-3 text-sm text-white [color-scheme:dark]" />
           <span className="text-neutral-600 text-xs">a</span>
           <input type="date" value={hasta} onChange={e => setHasta(e.target.value)} className="h-10 rounded-xl bg-neutral-800 border border-neutral-700 px-3 text-sm text-white [color-scheme:dark]" />
+          <button onClick={() => setNueva(true)} className="h-10 px-4 rounded-xl bg-orange-600 border border-orange-500 text-white text-xs font-bold flex items-center gap-1.5 active:scale-95 transition hover:bg-orange-500">
+            + Orden por teléfono
+          </button>
           <button onClick={exportarCSV} className="h-10 px-4 rounded-xl bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition hover:border-orange-600">
             <Download className="w-4 h-4" /> Exportar CSV ({filtradas.length})
           </button>
@@ -404,7 +419,7 @@ export default function Ordenes() {
                 </tr></thead>
                 <tbody>
                   {filtradas.map(o => (
-                    <tr key={o.folio} className="border-b border-neutral-800/60 hover:bg-neutral-800/40">
+                    <tr key={o.id ?? o.folio} onClick={() => setDetalle(o)} className="border-b border-neutral-800/60 hover:bg-neutral-800/40 cursor-pointer">
                       <td className="px-4 py-2.5 text-orange-400 font-semibold text-xs">{o.folio}</td>
                       <td className="px-4 py-2.5 text-neutral-400 text-xs">{o.fecha}</td>
                       <td className="px-4 py-2.5"><span className={`text-[10px] px-2 py-1 rounded-full border font-semibold ${COLOR_EST[o.estatus]}`}>{NOMBRE_ESTATUS[o.estatus]}</span></td>
@@ -454,6 +469,8 @@ export default function Ordenes() {
           {vista === "calor" && <VistaMapaCalor />}
         </>
       )}
+      {detalle && <DetalleOrden orden={detalle} onCerrar={() => setDetalle(null)} />}
+      {nueva && <OrdenTelefono onCerrar={() => setNueva(false)} onCreada={() => { setNueva(false); void recargar(); }} />}
     </div>
   );
 }

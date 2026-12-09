@@ -2,6 +2,7 @@
    Login contra db.usuarios (adapter IndexedDB). Sin mocks.
    ============================================================================= */
 
+import { apiCentral, ApiError, hayApi } from "../services/api";
 import { useState } from "react";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { db } from "../services/towzStorage";
@@ -39,6 +40,27 @@ export default function Login({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
     const c = correo.trim().toLowerCase();
     const p = password.trim(); // evita rechazos por espacios invisibles al copiar/pegar
     try {
+      if (hayApi) {
+        // Con servidor: la cuenta y la contraseña las valida el backend
+        try {
+          const u = await apiCentral.login(c, p);
+          if (recordar) localStorage.setItem(LLAVE_RECORDAR, c); else localStorage.removeItem(LLAVE_RECORDAR);
+          const s: Sesion = {
+            correo: u.correo, nombre: `${u.nombre_pila} ${u.apellidos}`.trim(),
+            rol: u.rol === "superusuario" ? "superusuario" : u.rol === "admin" ? "administrador" : "soporte",
+            ultActividad: Date.now(), persistir: noCerrar,
+          };
+          guardarSesion(s);
+          onEntrar(s);
+        } catch (e) {
+          const cod = e instanceof ApiError ? e.codigo : "";
+          setError(cod === "credenciales_invalidas" ? "Correo o contraseña incorrectos."
+            : cod === "app_no_permitida" ? "Esta cuenta no tiene acceso a TOWZ Central."
+            : cod === "sin_conexion" ? "Sin conexión con el servidor. Revisa tu internet."
+            : "No se pudo iniciar sesión.");
+        }
+        return;
+      }
       let usuarios = await db.usuarios.listar();
       if (usuarios.length === 0) {
         /* La semilla corre al cargar el módulo, pero si el usuario fue más rápido

@@ -133,7 +133,7 @@ export default function MonitorTowz() {
           const estado = mapEstatusMonitor(u);
           return {
             id: u.id,
-            chofer: op ? `${op.nombre_pila} ${op.apellidos}`.trim() : u.numero_economico,
+            chofer: op ? `${op.nombre_pila} ${op.apellidos}`.trim() : ((u as { operador_nombre?: string }).operador_nombre ?? u.numero_economico),
             estado,
             lat: u.lat ?? 25.67,
             lng: u.lng ?? -100.31,

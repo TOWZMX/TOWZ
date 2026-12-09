@@ -5,6 +5,7 @@
    ===================================================================================== */
 
 import { SCHEMA_VERSION } from "../types/towzSchema";
+import { apiCentral, hayApi } from "./api";
 import type {
   Organizacion, Usuario, UnidadFlotilla, Orden, ManiobraEvidencia,
   CatalogoVehiculoMaestro, CatalogoUnidadTarifa, CatalogoAuxilioVial,
@@ -300,6 +301,22 @@ export const db = {
 
   init: seedInicial,
 };
+
+/* Con servidor, las unidades y las órdenes salen del backend (solo lectura para Central).
+   El mapa y el monitor las piden con db.unidades_flotilla / db.ordenes; se refrescan cada 5 s. */
+if (hayApi) {
+  const num = (v: string | null) => (v == null ? undefined : Number(v));
+  db.unidades_flotilla.listar = async () => (await apiCentral.unidades()).map((u) => ({
+    id: u.id, organizacion_id: u.organizacion, operador_actual_id: undefined, numero_economico: u.numero_economico,
+    tipo_unidad_clave: u.tipo_unidad, marca_modelo_anio: u.marca_modelo_anio, placas: u.placas,
+    estatus_operativo: u.estatus_operativo as UnidadFlotilla["estatus_operativo"],
+    lat: num(u.lat), lng: num(u.lng), velocidad_kmh: u.velocidad_kmh ?? undefined, creado_en: "", activo: true,
+    operador_nombre: u.operador ?? undefined,
+  } as UnidadFlotilla));
+  db.usuarios.listar = async () => [];
+  db.ordenes.listar = async () => [];
+  if (typeof window !== "undefined") setInterval(() => db.eventos.emitir("unidades_flotilla:actualizado", "central", {}), 5000);
+}
 
 /* Auto-init: si falla, queda en consola (el login fuerza un reintento de todos modos) */
 if (typeof window !== "undefined") {

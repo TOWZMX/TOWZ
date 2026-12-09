@@ -1,0 +1,138 @@
+/* =====================================================================================
+   Cliente de la API de TOWZ para Central (backend Django). Único módulo que habla con el servidor.
+   - La dirección sale de VITE_API_URL (se fija al compilar).
+   - Los tokens viven en el dispositivo; el de acceso dura 15 min y se renueva solo
+     con el de refresco (30 días, rota en cada uso).
+   - Todos los errores llegan como ApiError con `codigo` (el que manda el backend).
+   ===================================================================================== */
+
+const BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? "").replace(/\/+$/, "");
+const K_ACCESS = "towz_access";
+const K_REFRESH = "towz_refresh";
+export const EVENTO_SESION_EXPIRADA = "towz:sesion-expirada";
+
+export class ApiError extends Error {
+  status: number;
+  codigo: string;
+  detalle: unknown;
+  constructor(status: number, codigo: string, detalle?: unknown) {
+    super(codigo);
+    this.status = status;
+    this.codigo = codigo;
+    this.detalle = detalle;
+  }
+}
+
+const ls = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } },
+  del: (k: string) => { try { localStorage.removeItem(k); } catch { /* */ } },
+};
+
+export const tokens = {
+  get access() { return ls.get(K_ACCESS); },
+  get refresh() { return ls.get(K_REFRESH); },
+  guardar(access: string, refresh?: string) { ls.set(K_ACCESS, access); if (refresh) ls.set(K_REFRESH, refresh); },
+  borrar() { ls.del(K_ACCESS); ls.del(K_REFRESH); },
+  get hay() { return !!ls.get(K_REFRESH); },
+};
+
+let renovando: Promise<boolean> | null = null;
+function renovar(): Promise<boolean> {
+  // Una sola renovación a la vez, aunque varias peticiones fallen juntas
+  if (!renovando) {
+    renovando = (async () => {
+      const refresh = tokens.refresh;
+      if (!refresh) return false;
+      try {
+        const r = await fetch(`${BASE}/api/auth/refresh/`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh }),
+        });
+        if (!r.ok) return false;
+        const j = await r.json();
+        tokens.guardar(j.access, j.refresh);
+        return true;
+      } catch { return false; }
+    })().finally(() => { renovando = null; });
+  }
+  return renovando;
+}
+
+async function leer(r: Response) {
+  const texto = await r.text();
+  try { return texto ? JSON.parse(texto) : null; } catch { return null; }
+}
+
+type Opciones = { metodo?: string; cuerpo?: unknown; auth?: boolean; formData?: FormData };
+
+export async function peticion<T = any>(ruta: string, o: Opciones = {}): Promise<T> {
+  if (!BASE) throw new ApiError(0, "api_no_configurada");
+  const auth = o.auth !== false;
+  const hacer = () => {
+    const h: Record<string, string> = {};
+    if (!o.formData) h["Content-Type"] = "application/json";
+    if (auth && tokens.access) h.Authorization = `Bearer ${tokens.access}`;
+    return fetch(`${BASE}/api${ruta}`, {
+      method: o.metodo ?? (o.cuerpo || o.formData ? "POST" : "GET"), headers: h,
+      body: o.formData ?? (o.cuerpo !== undefined ? JSON.stringify(o.cuerpo) : undefined),
+    });
+  };
+  let r: Response;
+  try { r = await hacer(); } catch { throw new ApiError(0, "sin_conexion"); }
+  if (r.status === 401 && auth && tokens.refresh) {
+    if (await renovar()) {
+      try { r = await hacer(); } catch { throw new ApiError(0, "sin_conexion"); }
+    } else {
+      tokens.borrar();
+      window.dispatchEvent(new Event(EVENTO_SESION_EXPIRADA));
+    }
+  }
+  const j = await leer(r);
+  if (!r.ok) throw new ApiError(r.status, (j && (j.codigo || j.code)) || `http_${r.status}`, j);
+  return j as T;
+}
+
+export const hayApi = BASE.length > 0;
+
+export type UsuarioApi = {
+  id: string; correo: string; nombre_pila: string; apellidos: string; telefono: string; rol: string; organizacion: string | null;
+};
+export type OrdenCentralApi = {
+  id: string; folio_global: string | null; estatus: string; tipo_unidad: string; canal_origen: string;
+  origen_direccion: string; destino_direccion: string; distancia_estimada_km: string | null; ts_solicitud: string;
+  metodo_pago: string; total_final: string; share_token: string; estatus_pago: string;
+  cliente_info: { nombre_pila: string } | null; operador_info: { nombre_pila: string } | null;
+  unidad_info: { placas: string; numero_economico: string; marca_modelo_anio: string } | null;
+  organizacion_socio?: string | null;
+  payout_socio_monto: string | null; payout_towz_monto: string | null; payout_api_monto: string | null; payout_operador_monto: string | null;
+  payout_estatus: string; cancelacion_cargo: string | null;
+};
+export type UnidadCentralApi = {
+  id: string; numero_economico: string; placas: string; tipo_unidad: string; marca_modelo_anio: string; estatus_operativo: string;
+  lat: string | null; lng: string | null; velocidad_kmh: number | null; ultimo_ping_ts: string | null; organizacion: string; operador: string | null;
+};
+export type CuentaEfectivoApi = {
+  organizacion: string; nombre: string; saldo: string; limite: string; usado_pct: string; efectivo_suspendido: boolean;
+  movimientos: { tipo: string; monto: string; folio: string; fecha: string }[];
+};
+
+export const apiCentral = {
+  async login(correo: string, password: string): Promise<UsuarioApi> {
+    const j = await peticion("/auth/login/", { cuerpo: { correo, password, app: "central" }, auth: false });
+    tokens.guardar(j.access, j.refresh);
+    return j.usuario;
+  },
+  async logout() {
+    const refresh = tokens.refresh;
+    try { if (refresh) await peticion("/auth/logout/", { cuerpo: { refresh } }); } catch { /* ya expirada */ }
+    tokens.borrar();
+  },
+  ordenes: () => peticion<any>("/ordenes/").then(r => (Array.isArray(r) ? r : r?.results ?? []) as OrdenCentralApi[]),
+  unidades: () => peticion<UnidadCentralApi[]>("/central/unidades/"),
+  cuentasEfectivo: () => peticion<CuentaEfectivoApi[]>("/central/cuentas-efectivo/"),
+  cotizarTelefono: (d: { tipo_unidad: string; distancia_km: number; metodo_pago: string }) =>
+    peticion<{ total_final: string }>("/ordenes/central/cotizar/", { cuerpo: d }),
+  crearTelefono: (d: Record<string, unknown>) => peticion<any>("/ordenes/central/", { cuerpo: d }),
+  asignar: (orden: string, unidad: string) => peticion(`/ordenes/${orden}/asignar/`, { cuerpo: { unidad } }),
+  cancelar: (orden: string, razon: string) => peticion(`/ordenes/${orden}/cancelar/`, { cuerpo: { razon } }),
+};

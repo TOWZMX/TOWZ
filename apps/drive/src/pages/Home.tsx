@@ -8,7 +8,7 @@ import { useChat, chipsParaFase } from "../utils/chatComun";
 import { beepLlegada, beepNotificacion } from "../utils/vozNavegacion";
 import { iniciarNotificaciones, notificar } from "../utils/notificaciones";
 import { AGENCIAS_NL, CORRALONES_PRIVADOS, MUNICIPIOS_NL, DEPENDENCIAS_GOBIERNO, ASEGURADORAS_NL, COLORES, RAZONES, RAZONES_CANCELACION } from "../data/listasCentral";
-import { apiDrive } from "../services/api";
+import { apiDrive, hayApi } from "../services/api";
 import { db, auth, realtime, validarSchema, leerCentralCfg, guardarSesion, API_URL, bootstrapSuperusuario, haySuperusuarioEnv, cargarBootstrapRuntime } from "../services/towzStorage";
 /* ⚠ SEED DEMO ***TEMPORAL*** — borrar import + llamada al terminar la revisión
    (ver instrucciones en src/services/seedDemoTemporal.ts) */
@@ -1337,10 +1337,10 @@ function Splash({ onListo }: { onListo: () => void }) {
     /* Bootstrap ÚNICO del superusuario de verificación: primero carga el
        fallback runtime (public/towz-bootstrap.json) por si el preview no
        horneó el .env; después persiste (idempotente) */
-    void cargarBootstrapRuntime().then(() => bootstrapSuperusuario());
+    if (!hayApi) void cargarBootstrapRuntime().then(() => bootstrapSuperusuario()); // con servidor no hay cuentas ni datos locales
     /* ⚠ SEED DEMO ***TEMPORAL*** — idempotente, no-op con backend o si la
        sección "demo" no está activa en towz-bootstrap.json */
-    void seedDemoTemporal();
+    if (!hayApi) void seedDemoTemporal();
     const t = setTimeout(onListo, 1800);
     return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
