@@ -7,7 +7,7 @@ import { mxnExacto as mxn, NOMBRE_ESTATUS, type Orden } from "./datos";
 import { hayApi } from "../services/api";
 import FacturaOrden from "./FacturaOrden";
 
-const METODO: Record<string, string> = { efectivo: "Efectivo", tarjeta: "Tarjeta", credito: "Crédito de organización", paypal: "PayPal" };
+const METODO: Record<string, string> = { efectivo: "Efectivo", tarjeta: "Tarjeta", conekta_tarjeta: "Tarjeta", credito: "Crédito de organización", credito_ppd: "Crédito de organización", paypal: "PayPal" };
 const PAGO: Record<string, string> = {
   sin_pago: "Sin cobro todavía", preautorizado: "Preautorizado", capturado: "Cobrado", liberado: "Liberado", reembolsado: "Reembolsado", pendiente: "Pendiente",
 };

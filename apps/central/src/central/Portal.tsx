@@ -14,7 +14,7 @@ const GRUPOS: { id: string; txt: string; valor: string }[] = [
   { id: "en_curso", txt: "En curso", valor: "buscando,asignada,en_origen,maniobra,en_traslado,descenso" },
   { id: "cancelados", txt: "Cancelados", valor: "cancelada" },
 ];
-const METODO: Record<string, string> = { efectivo: "Efectivo", tarjeta: "Tarjeta", credito: "Crédito de organización", paypal: "PayPal" };
+const METODO: Record<string, string> = { efectivo: "Efectivo", tarjeta: "Tarjeta", conekta_tarjeta: "Tarjeta", credito: "Crédito de organización", credito_ppd: "Crédito de organización", paypal: "PayPal" };
 const hoy = () => new Date().toISOString().slice(0, 10);
 const hace = (d: number) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10);
 const cuando = (iso: string | null) => (iso ? new Date(iso).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
