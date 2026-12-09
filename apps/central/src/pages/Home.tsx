@@ -5,7 +5,7 @@
    ============================================================================= */
 
 import { useEffect, useState } from "react";
-import { Map, ClipboardList, BookUser, ShieldCheck, ChevronDown, LogOut, UserRound, Activity, Wallet } from "lucide-react";
+import { Map, ClipboardList, BookUser, ShieldCheck, ChevronDown, LogOut, UserRound, Activity, Wallet, Banknote } from "lucide-react";
 import Login from "../central/Login";
 import MapaTowz from "../central/MapaTowz";
 import Ordenes from "../central/Ordenes";
@@ -13,6 +13,7 @@ import Agenda from "../central/Agenda";
 import PanelControl from "../central/PanelControl";
 import Perfil from "../central/Perfil";
 import Efectivo from "../central/Efectivo";
+import Pagos from "../central/Pagos";
 import { apiCentral, hayApi, EVENTO_SESION_EXPIRADA } from "../services/api";
 import MonitorTowz from "../central/MonitorTowz";
 import { cerrarSesion, guardarUi, leerInternos, leerSesion, leerUi, tocarSesion, type Sesion } from "../central/datos";
@@ -40,6 +41,7 @@ const MODULOS = [
   { id: "ordenes", nombre: "Órdenes", icono: ClipboardList },
   { id: "agenda", nombre: "Agenda", icono: BookUser },
   { id: "efectivo", nombre: "Efectivo", icono: Wallet, soloServidor: true },
+  { id: "pagos", nombre: "Pagos", icono: Banknote, soloServidor: true },
   { id: "monitor", nombre: "Monitor TOWZ", icono: Activity, soloMonitor: true },
   { id: "panel", nombre: "Panel De Control", icono: ShieldCheck, soloSuper: true },
 ] as const;
@@ -154,6 +156,7 @@ export default function Home() {
         {modulo === "mapa" && <MapaTowz yo={sesion.correo} />}
         {modulo === "ordenes" && <Ordenes />}
         {modulo === "efectivo" && hayApi && <Efectivo />}
+        {modulo === "pagos" && hayApi && <Pagos />}
         {modulo === "agenda" && <Agenda rol={sesion.rol} yo={sesion.correo} />}
         {modulo === "monitor" && puedeMonitor && <MonitorTowz key="monitor" />}
         {modulo === "panel" && esSuper && <PanelControl yo={sesion.correo} />}

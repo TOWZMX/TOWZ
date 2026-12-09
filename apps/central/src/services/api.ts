@@ -116,6 +116,16 @@ export type CuentaEfectivoApi = {
   movimientos: { tipo: string; monto: string; folio: string; fecha: string }[];
 };
 
+export type PagoSocioApi = {
+  id: string; organizacion: string; organizacion_id: string; periodo_inicio: string; periodo_fin: string;
+  monto_bruto: string; compensacion_efectivo: string; monto_neto: string; estatus: "pendiente" | "dispersado" | "fallido";
+  referencia: string; clabe_destino: string; ordenes: number; creado_en: string;
+};
+export type ResumenPagosApi = {
+  periodo_inicio: string; periodo_fin: string; simulacion: boolean;
+  organizaciones: { organizacion: string; organizacion_id: string; bruto: string; compensacion: string; neto: string; ordenes: number; en_revision: number; resultado: string }[];
+};
+
 export const apiCentral = {
   async login(correo: string, password: string): Promise<UsuarioApi> {
     const j = await peticion("/auth/login/", { cuerpo: { correo, password, app: "central" }, auth: false });
@@ -129,6 +139,12 @@ export const apiCentral = {
   },
   ordenes: () => peticion<any>("/ordenes/").then(r => (Array.isArray(r) ? r : r?.results ?? []) as OrdenCentralApi[]),
   unidades: () => peticion<UnidadCentralApi[]>("/central/unidades/"),
+  pagosSocios: () => peticion<PagoSocioApi[]>("/pagos-socios/"),
+  generarPagos: (simular: boolean) => peticion<ResumenPagosApi>("/pagos-socios/generar/", { cuerpo: { simular } }),
+  pagoDispersado: (id: string, referencia: string) => peticion<PagoSocioApi>(`/pagos-socios/${id}/dispersado/`, { cuerpo: { referencia } }),
+  pagoFallido: (id: string, motivo: string) => peticion<PagoSocioApi>(`/pagos-socios/${id}/fallido/`, { cuerpo: { motivo } }),
+  liquidarEfectivo: (organizacion: string, monto: string, nota: string) =>
+    peticion<{ saldo: string; efectivo_suspendido: boolean }>("/central/cuentas-efectivo/liquidar/", { cuerpo: { organizacion, monto, nota } }),
   cuentasEfectivo: () => peticion<CuentaEfectivoApi[]>("/central/cuentas-efectivo/"),
   cotizarTelefono: (d: { tipo_unidad: string; distancia_km: number; metodo_pago: string }) =>
     peticion<{ total_final: string }>("/ordenes/central/cotizar/", { cuerpo: d }),
