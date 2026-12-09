@@ -4,6 +4,8 @@
 import { useState } from "react";
 import { X, Copy, Check } from "lucide-react";
 import { mxnExacto as mxn, NOMBRE_ESTATUS, type Orden } from "./datos";
+import { hayApi } from "../services/api";
+import FacturaOrden from "./FacturaOrden";
 
 const METODO: Record<string, string> = { efectivo: "Efectivo", tarjeta: "Tarjeta", credito: "Crédito de organización", paypal: "PayPal" };
 const PAGO: Record<string, string> = {
@@ -62,6 +64,8 @@ export default function DetalleOrden({ orden, onCerrar }: { orden: Orden; onCerr
             </div>
           )}
         </div>
+
+        {hayApi && orden.id && (orden.estatus === "completada" || orden.estatus === "liquidada") && <FacturaOrden ordenId={orden.id} />}
 
         {orden.urlRastreo && !orden.urlRastreo.startsWith("/") && (
           <div>

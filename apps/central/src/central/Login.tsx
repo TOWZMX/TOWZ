@@ -59,13 +59,14 @@ export default function Login({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
             correo: u.correo, nombre: `${u.nombre_pila} ${u.apellidos}`.trim(),
             rol: u.rol === "superusuario" ? "superusuario" : u.rol === "admin" ? "administrador" : "soporte",
             ultActividad: Date.now(), persistir: noCerrar,
+            visor: u.rol === "viewer_gobierno" ? "gobierno" : u.rol === "viewer_empresa" ? "empresa" : undefined,
           };
           guardarSesion(s);
           onEntrar(s);
         } catch (e) {
           const cod = e instanceof ApiError ? e.codigo : "";
           setError(cod === "credenciales_invalidas" ? "Correo o contraseña incorrectos."
-            : cod === "app_no_permitida" ? "Esta cuenta no tiene acceso a TOWZ Central."
+            : cod === "app_no_permitida" || cod === "sin_acceso_app" ? "Esta cuenta no tiene acceso a TOWZ Central."
             : cod === "sin_conexion" ? "Sin conexión con el servidor. Revisa tu internet."
             : "No se pudo iniciar sesión.");
         }

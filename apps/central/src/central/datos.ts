@@ -254,7 +254,9 @@ export function guardarCfg(cfg: CfgCentral): void {
 }
 
 /* ===== SESIÓN ===== */
-export type Sesion = { correo: string; nombre: string; rol: RolInterno; ultActividad: number; persistir: boolean };
+export type Sesion = { correo: string; nombre: string; rol: RolInterno; ultActividad: number; persistir: boolean;
+  /* Cuentas de consulta (gobierno o empresa): solo ven el Portal de sus propios servicios */
+  visor?: "gobierno" | "empresa" };
 const LLAVE_SESION = "towz_central_sesion";
 export const SIETE_DIAS_MS = 7 * 24 * 60 * 60 * 1000;
 

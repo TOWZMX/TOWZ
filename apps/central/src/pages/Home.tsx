@@ -5,7 +5,7 @@
    ============================================================================= */
 
 import { useEffect, useState } from "react";
-import { Map, ClipboardList, BookUser, ShieldCheck, ChevronDown, LogOut, UserRound, Activity, Wallet, Banknote } from "lucide-react";
+import { Map, ClipboardList, BookUser, ShieldCheck, ChevronDown, LogOut, UserRound, Activity, Wallet, Banknote, FileWarning, FileSearch } from "lucide-react";
 import Login from "../central/Login";
 import MapaTowz from "../central/MapaTowz";
 import Ordenes from "../central/Ordenes";
@@ -14,6 +14,8 @@ import PanelControl from "../central/PanelControl";
 import Perfil from "../central/Perfil";
 import Efectivo from "../central/Efectivo";
 import Pagos from "../central/Pagos";
+import Documentos from "../central/Documentos";
+import Portal from "../central/Portal";
 import { apiCentral, hayApi, EVENTO_SESION_EXPIRADA } from "../services/api";
 import MonitorTowz from "../central/MonitorTowz";
 import { cerrarSesion, guardarUi, leerInternos, leerSesion, leerUi, tocarSesion, type Sesion } from "../central/datos";
@@ -42,6 +44,8 @@ const MODULOS = [
   { id: "agenda", nombre: "Agenda", icono: BookUser },
   { id: "efectivo", nombre: "Efectivo", icono: Wallet, soloServidor: true },
   { id: "pagos", nombre: "Pagos", icono: Banknote, soloServidor: true },
+  { id: "documentos", nombre: "Documentos", icono: FileWarning, soloServidor: true },
+  { id: "portal", nombre: "Servicios", icono: FileSearch, soloVisor: true },
   { id: "monitor", nombre: "Monitor TOWZ", icono: Activity, soloMonitor: true },
   { id: "panel", nombre: "Panel De Control", icono: ShieldCheck, soloSuper: true },
 ] as const;
@@ -112,7 +116,8 @@ export default function Home() {
           <p className="text-orange-500 text-xs font-black tracking-[0.3em]">CENTRAL</p>
         </div>
         {MODULOS.filter(m =>
-          (!("soloServidor" in m && m.soloServidor) || (hayApi && sesion.rol !== "soporte")) &&
+          (sesion.visor ? "soloVisor" in m : !("soloVisor" in m)) &&
+          (!("soloServidor" in m && m.soloServidor) || (hayApi && (m.id === "documentos" || sesion.rol !== "soporte"))) &&
           (!("soloSuper" in m && m.soloSuper) || esSuper) &&
           (!("soloMonitor" in m && m.soloMonitor) || puedeMonitor)
         ).map(m => (
@@ -131,7 +136,7 @@ export default function Home() {
               : <div className="w-8 h-8 rounded-lg bg-orange-600/20 flex items-center justify-center"><UserRound className="w-4 h-4 text-orange-400" /></div>}
             <div className="text-left leading-tight hidden sm:block">
               <p className="text-xs font-semibold text-white">{sesion.nombre}</p>
-              <p className="text-[10px] text-orange-400 capitalize">{sesion.rol}</p>
+              <p className="text-[10px] text-orange-400 capitalize">{sesion.visor ? `Portal ${sesion.visor}` : sesion.rol}</p>
             </div>
             <ChevronDown className="w-3.5 h-3.5 text-neutral-500" />
           </button>
@@ -153,13 +158,15 @@ export default function Home() {
 
       {/* Contenido del módulo */}
       <main className="flex-1 min-h-0 relative">
-        {modulo === "mapa" && <MapaTowz yo={sesion.correo} />}
-        {modulo === "ordenes" && <Ordenes />}
-        {modulo === "efectivo" && hayApi && <Efectivo />}
-        {modulo === "pagos" && hayApi && <Pagos />}
-        {modulo === "agenda" && <Agenda rol={sesion.rol} yo={sesion.correo} />}
-        {modulo === "monitor" && puedeMonitor && <MonitorTowz key="monitor" />}
-        {modulo === "panel" && esSuper && <PanelControl yo={sesion.correo} />}
+        {sesion.visor && <Portal />}
+        {!sesion.visor && modulo === "mapa" && <MapaTowz yo={sesion.correo} />}
+        {!sesion.visor && modulo === "ordenes" && <Ordenes />}
+        {!sesion.visor && modulo === "efectivo" && hayApi && <Efectivo />}
+        {!sesion.visor && modulo === "pagos" && hayApi && <Pagos />}
+        {!sesion.visor && modulo === "documentos" && hayApi && <Documentos />}
+        {!sesion.visor && modulo === "agenda" && <Agenda rol={sesion.rol} yo={sesion.correo} />}
+        {!sesion.visor && modulo === "monitor" && puedeMonitor && <MonitorTowz key="monitor" />}
+        {!sesion.visor && modulo === "panel" && esSuper && <PanelControl yo={sesion.correo} />}
       </main>
 
       {/* Ventana flotante de perfil */}

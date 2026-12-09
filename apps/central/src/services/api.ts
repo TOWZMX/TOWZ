@@ -63,6 +63,21 @@ async function leer(r: Response) {
   try { return texto ? JSON.parse(texto) : null; } catch { return null; }
 }
 
+/* Descarga de archivos (CSV, PDF, XML) con la sesión del usuario; el nombre lo decide quien llama. */
+export async function descargarBlob(ruta: string): Promise<Blob> {
+  if (!BASE) throw new ApiError(0, "api_no_configurada");
+  const hacer = () => fetch(`${BASE}/api${ruta}`, { headers: tokens.access ? { Authorization: `Bearer ${tokens.access}` } : {} });
+  let r: Response;
+  try { r = await hacer(); } catch { throw new ApiError(0, "sin_conexion"); }
+  if (r.status === 401 && tokens.refresh && await renovar()) {
+    try { r = await hacer(); } catch { throw new ApiError(0, "sin_conexion"); }
+  }
+  if (!r.ok) { const j = await leer(r); throw new ApiError(r.status, (j && (j.codigo || j.code)) || `http_${r.status}`, j); }
+  return r.blob();
+}
+/* Las fotos del servidor pueden venir como dirección completa o relativa */
+export const urlApi = (u: string) => (u.startsWith("/") ? `${BASE}${u}` : u);
+
 type Opciones = { metodo?: string; cuerpo?: unknown; auth?: boolean; formData?: FormData };
 
 export async function peticion<T = any>(ruta: string, o: Opciones = {}): Promise<T> {
@@ -125,6 +140,46 @@ export type ResumenPagosApi = {
   periodo_inicio: string; periodo_fin: string; simulacion: boolean;
   organizaciones: { organizacion: string; organizacion_id: string; bruto: string; compensacion: string; neto: string; ordenes: number; en_revision: number; resultado: string }[];
 };
+
+export type DocumentoCentralApi = {
+  documento: string; etiqueta: string; vence: string | null; dias: number | null;
+  estado: "vencido" | "por_vencer" | "sin_fecha" | "vigente";
+  tipo: "operador" | "unidad"; sujeto: string; sujeto_id: string; organizacion: string;
+};
+export type DocumentosCentralApi = { aviso_dias: number; bloqueo_activo: boolean; documentos: DocumentoCentralApi[] };
+
+export type PortalOrdenApi = {
+  id: string; folio: string | null; folio_oficio: string; estatus: string; categoria_servicio: string; tipo_unidad: string;
+  ts_solicitud: string; ts_fin: string | null; origen_direccion: string; destino_direccion: string; distancia_km: string | null;
+  metodo_pago: string; total_final: string | null; cancelacion_cargo: string | null;
+  unidad_placas: string | null; placas_vehiculo: string | null; organizacion_cliente: string | null;
+};
+export type PortalListaApi = {
+  total: number; limite: number; desplazamiento: number;
+  resumen: { servicios_concluidos: number; importe_concluido: string };
+  resultados: PortalOrdenApi[];
+};
+export type PortalEvidenciaApi = {
+  vehiculo_segmento: string; es_gubernamental: boolean; numero_economico_oficial: string; marca: string; modelo: string; categoria: string;
+  anio: number | null; placas_vehiculo: string; color: string; razones_maniobra: string[] | string;
+  agente_transito_presente: boolean; agente_nombre: string; agente_placa: string;
+  fotos: { placa: string; frente: string; izquierdo: string; trasero: string; derecho: string; adicionales: string[] };
+  firma_cliente_url: string; reporte_estatus: string; reporte_notas: string; creado_en: string;
+};
+export type PortalExpedienteApi = PortalOrdenApi & {
+  origen: { lat: string | null; lng: string | null }; destino: { lat: string | null; lng: string | null };
+  ts_aceptacion: string | null; ts_inicio_maniobra: string | null;
+  cliente: { nombre_pila: string }; operador: { nombre_pila: string } | null;
+  unidad: { numero_economico: string; placas: string; marca_modelo_anio: string } | null;
+  ruta_recorrida: unknown[] | null;
+  historial: { estatus: string; ts: string; lat: string | null; lng: string | null }[];
+  evidencia: PortalEvidenciaApi | null;
+};
+export type FacturaApi = {
+  id: string; orden: string; estatus: "pendiente" | "timbrada" | "cancelada" | "error"; uuid_sat: string; rfc: string; razon_social: string;
+  metodo_sat: string; forma_pago_sat: string; mes_fiscal: string; es_prueba: boolean; error: string; creado_en: string;
+};
+export type SolicitudFacturaApi = { rfc?: string; razon_social: string; codigo_postal: string; regimen_fiscal: string; uso_cfdi: string };
 
 export type CostosApi = Record<string, Record<"banderazo" | "por_km" | "cargo_minimo" | "cancelacion" | "maniobra_especial" | "hora_espera", string>>;
 export type VentanaApi = { id?: string; tipo: "pico" | "nocturno"; desde: string; hasta: string; pct: string; activo: boolean };
@@ -189,6 +244,15 @@ export const apiCentral = {
   liquidarEfectivo: (organizacion: string, monto: string, nota: string) =>
     peticion<{ saldo: string; efectivo_suspendido: boolean }>("/central/cuentas-efectivo/liquidar/", { cuerpo: { organizacion, monto, nota } }),
   cuentasEfectivo: () => peticion<CuentaEfectivoApi[]>("/central/cuentas-efectivo/"),
+  documentos: (estados: string) => peticion<DocumentosCentralApi>(`/central/documentos/?estado=${encodeURIComponent(estados)}`),
+  portalOrdenes: (q: URLSearchParams) => peticion<PortalListaApi>(`/portal/ordenes/?${q.toString()}`),
+  portalExpediente: (id: string, folioOficio: string) =>
+    peticion<PortalExpedienteApi>(`/portal/ordenes/${id}/${folioOficio ? `?folio_oficio=${encodeURIComponent(folioOficio)}` : ""}`),
+  portalCsv: (q: URLSearchParams) => descargarBlob(`/portal/ordenes/exportar/?${q.toString()}`),
+  facturas: (orden: string) => peticion<FacturaApi[]>(`/ordenes/${orden}/facturas/`),
+  pedirFactura: (orden: string, d: SolicitudFacturaApi) => peticion<FacturaApi>(`/ordenes/${orden}/factura/`, { cuerpo: d }),
+  cancelarFactura: (id: string, motivo: string) => peticion<FacturaApi>(`/facturas/${id}/cancelar/`, { cuerpo: { motivo } }),
+  archivoFactura: (id: string, tipo: "pdf" | "xml") => descargarBlob(`/facturas/${id}/archivo/${tipo}/`),
   cotizarTelefono: (d: { tipo_unidad: string; distancia_km: number; metodo_pago: string }) =>
     peticion<{ total_final: string }>("/ordenes/central/cotizar/", { cuerpo: d }),
   crearTelefono: (d: Record<string, unknown>) => peticion<any>("/ordenes/central/", { cuerpo: d }),
