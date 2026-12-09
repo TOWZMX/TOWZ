@@ -11,6 +11,7 @@ class MetodoSat(models.TextChoices):
 class EstatusTimbrado(models.TextChoices):
     PENDIENTE = "pendiente"
     TIMBRADA = "timbrada"
+    CANCELANDO = "cancelando"  # cancellation requested; the client or the SAT still has to confirm it
     CANCELADA = "cancelada"
     ERROR = "error"
 

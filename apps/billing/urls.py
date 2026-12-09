@@ -12,5 +12,6 @@ urlpatterns = [
     path("ordenes/<uuid:pk>/facturas/", views_cfdi.FacturasDeOrdenView.as_view(), name="orden-facturas"),
     path("facturas/<uuid:pk>/archivo/<str:tipo>/", views_cfdi.ArchivoFacturaView.as_view(), name="factura-archivo"),
     path("central/fiscal/", views_fiscal.FiscalView.as_view(), name="central-fiscal"),
+    path("facturas/<uuid:pk>/actualizar/", views_cfdi.ActualizarFacturaView.as_view(), name="factura-actualizar"),
     path("facturas/<uuid:pk>/cancelar/", views_cfdi.CancelarFacturaView.as_view(), name="factura-cancelar"),
 ]

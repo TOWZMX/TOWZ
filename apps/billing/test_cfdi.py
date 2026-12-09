@@ -180,3 +180,147 @@ class ConfiguracionFiscalTests(Base):
             self.assertEqual(self.pedir().status_code, 201)
         prod = rq.call_args[1]["json"]["items"][0]["product"]
         self.assertEqual((prod["product_key"], prod["unit_key"], prod["tax_included"]), ("78101803", "E49", False))
+
+
+def _resp(codigo, cuerpo, mime="application/json", contenido=b""):
+    m = mock.Mock(status_code=codigo, headers={"Content-Type": mime} if mime else {}, content=contenido)
+    m.json.return_value = cuerpo
+    return m
+
+
+@override_settings(CFDI_PROVEEDOR="facturapi", FACTURAPI_API_KEY="sk_test_x")
+class FacturapiContratoTests(Base):
+    """What we send to Facturapi and how we read it back, checked against its public API reference (9 Dec 2026)."""
+
+    def test_request_carries_type_unit_name_and_the_idempotency_and_external_ids(self):
+        with mock.patch("apps.billing.cfdi.requests.request", return_value=_resp(200, {"id": "inv_1", "uuid": "U-1", "livemode": False})) as rq:
+            r = self.pedir()
+        self.assertEqual(r.status_code, 201)
+        kw = rq.call_args[1]
+        f = FacturaCfdi.objects.get()
+        self.assertEqual((kw["json"]["type"], kw["json"]["external_id"], kw["json"]["idempotency_key"]), ("I", str(f.pk), str(f.pk)))
+        self.assertEqual(kw["json"]["items"][0]["product"]["unit_name"], "Servicio")
+        self.assertEqual(kw["headers"]["Accept-Language"], "es")
+        self.assertEqual(kw["timeout"], 30)
+        self.assertTrue(f.es_prueba)  # an sk_test key answers livemode false: no fiscal value, and Central says so
+
+    def test_a_live_key_answer_is_not_marked_as_test(self):
+        with mock.patch("apps.billing.cfdi.requests.request", return_value=_resp(200, {"id": "inv_1", "uuid": "U-1", "livemode": True})):
+            self.pedir()
+        self.assertFalse(FacturaCfdi.objects.get().es_prueba)
+
+    def test_accepted_but_not_stamped_is_kept_as_pending_and_blocks_a_second_invoice(self):
+        with mock.patch("apps.billing.cfdi.requests.request", return_value=_resp(202, {"id": "inv_9", "status": "pending", "uuid": None})):
+            r = self.pedir()
+        self.assertEqual((r.status_code, r.json()["estatus"], r.json()["uuid_sat"]), (201, "pendiente", ""))
+        f = FacturaCfdi.objects.get()
+        self.assertEqual((f.pac_referencia, f.error_pac), ("inv_9", ""))
+        self.assertTrue(AuditoriaLog.objects.filter(accion="factura_pendiente").exists())
+        self.assertEqual(self.pedir().json()["codigo"], "ya_facturada")  # no duplicate while the PAC is still stamping
+        self.assertEqual(api(self.cli).get(f"/api/facturas/{f.pk}/archivo/pdf/").status_code, 409)  # nothing to download yet
+
+    def test_listing_refreshes_a_pending_invoice_once_the_pac_has_stamped_it(self):
+        with mock.patch("apps.billing.cfdi.requests.request", return_value=_resp(202, {"id": "inv_9", "status": "pending"})):
+            self.pedir()
+        with mock.patch("apps.billing.cfdi.requests.request", return_value=_resp(200, {"id": "inv_9", "status": "valid", "uuid": "U-9"})) as rq:
+            j = api(self.cli).get(f"/api/ordenes/{self.o.pk}/facturas/").json()
+        self.assertEqual((rq.call_args[0][0], rq.call_args[0][1]), ("GET", "https://www.facturapi.io/v2/invoices/inv_9"))
+        self.assertEqual((j[0]["estatus"], j[0]["uuid_sat"]), ("timbrada", "U-9"))
+        self.assertTrue(AuditoriaLog.objects.filter(accion="factura_actualizada").exists())
+
+    def test_a_failing_provider_never_breaks_the_listing(self):
+        with mock.patch("apps.billing.cfdi.requests.request", return_value=_resp(202, {"id": "inv_9", "status": "pending"})):
+            self.pedir()
+        with mock.patch("apps.billing.cfdi.requests.request", return_value=_resp(500, {})):
+            r = api(self.cli).get(f"/api/ordenes/{self.o.pk}/facturas/")
+        self.assertEqual((r.status_code, r.json()[0]["estatus"]), (200, "pendiente"))
+
+    def test_the_actualizar_button_is_for_people_who_can_see_the_invoice(self):
+        with mock.patch("apps.billing.cfdi.requests.request", return_value=_resp(202, {"id": "inv_9", "status": "pending"})):
+            fid = self.pedir().json()["id"]
+        self.assertEqual(api(usuario("zz@x.com", RolUsuario.CLIENTE)).post(f"/api/facturas/{fid}/actualizar/").status_code, 403)
+        with mock.patch("apps.billing.cfdi.requests.request", return_value=_resp(200, {"id": "inv_9", "status": "valid", "uuid": "U-9"})):
+            self.assertEqual(api(self.cli).post(f"/api/facturas/{fid}/actualizar/").json()["estatus"], "timbrada")
+
+    def test_response_without_id_or_uuid_is_refused_and_recorded(self):
+        for cuerpo in ({}, {"id": "inv_1", "status": "valid"}):
+            with mock.patch("apps.billing.cfdi.requests.request", return_value=_resp(200, cuerpo)):
+                r = self.pedir()
+            self.assertEqual((r.status_code, r.json()["motivo"]), (502, "pac_respuesta_invalida"))
+
+    def test_error_codes_of_the_reference_are_mapped(self):
+        casos = ((400, "pac_rechazo"), (401, "pac_credenciales"), (404, "pac_no_encontrado"), (409, "pac_conflicto"), (429, "pac_no_disponible"), (500, "pac_no_disponible"))
+        for http, esperado in casos:
+            with self.assertRaises(cfdi.ErrorProveedor, msg=http) as cm, mock.patch("apps.billing.cfdi.requests.request", return_value=_resp(http, {"message": "x"})):
+                cfdi.ProveedorFacturapi("k", "https://x").consultar("inv_1")
+            self.assertEqual(cm.exception.codigo, esperado, http)
+
+    def test_the_message_joins_the_nested_errors_and_nothing_else(self):
+        cuerpo = {"message": "Solicitud inválida", "code": "invalid_request", "token": "secreto",
+                  "errors": [{"message": "tax_system no válido", "path": "customer.tax_system"}, {"message": "tax_system no válido"}]}
+        with self.assertRaises(cfdi.ErrorProveedor) as cm, mock.patch("apps.billing.cfdi.requests.request", return_value=_resp(400, cuerpo)):
+            cfdi.ProveedorFacturapi("k", "https://x").consultar("inv_1")
+        self.assertEqual(cm.exception.detalle, "Solicitud inválida; tax_system no válido")
+
+    def test_connection_failure_is_a_clean_error(self):
+        import requests
+        with self.assertRaises(cfdi.ErrorProveedor) as cm, mock.patch("apps.billing.cfdi.requests.request", side_effect=requests.ConnectTimeout("lento")):
+            cfdi.ProveedorFacturapi("k", "https://x").consultar("inv_1")
+        self.assertEqual(cm.exception.codigo, "pac_no_disponible")
+
+    def test_downloads_use_the_documented_paths_and_a_sane_content_type(self):
+        for tipo, mime in (("pdf", "application/pdf"), ("xml", "application/xml")):
+            with mock.patch("apps.billing.cfdi.requests.request", return_value=_resp(200, {}, mime="application/octet-stream", contenido=b"x")) as rq:
+                contenido, tipo_mime = cfdi.ProveedorFacturapi("k", "https://www.facturapi.io/v2").descargar("inv_1", tipo)
+            self.assertEqual((rq.call_args[0][1], tipo_mime), (f"https://www.facturapi.io/v2/invoices/inv_1/{tipo}", mime))
+
+    def test_generic_rfc_is_refused_with_a_clear_code_before_calling_the_pac(self):
+        for rfc in ("XAXX010101000", "XEXX010101000"):
+            with mock.patch("apps.billing.cfdi.requests.request") as rq:
+                r = self.pedir(datos={**DATOS, "rfc": rfc})
+            self.assertEqual((r.status_code, r.json()["codigo"]), (400, "rfc_generico_no_soportado"))
+            rq.assert_not_called()
+        self.assertEqual(FacturaCfdi.objects.count(), 0)
+
+
+@override_settings(CFDI_PROVEEDOR="facturapi", FACTURAPI_API_KEY="sk_test_x")
+class CancelacionFacturapiTests(Base):
+    def setUp(self):
+        super().setUp()
+        with mock.patch("apps.billing.cfdi.requests.request", return_value=_resp(200, {"id": "inv_1", "uuid": "U-1"})):
+            self.fid = self.pedir().json()["id"]
+
+    def cancelar(self, cuerpo, respuesta):
+        with mock.patch("apps.billing.cfdi.requests.request", return_value=respuesta) as rq:
+            r = api(self.admin).post(f"/api/facturas/{self.fid}/cancelar/", cuerpo, format="json")
+        return r, rq
+
+    def test_motive_02_sends_only_the_motive_and_marks_it_cancelled(self):
+        r, rq = self.cancelar({"motivo": "02"}, _resp(200, {"id": "inv_1", "status": "canceled", "uuid": "U-1"}))
+        self.assertEqual((rq.call_args[0][0], rq.call_args[0][1], rq.call_args[1]["params"]), ("DELETE", "https://www.facturapi.io/v2/invoices/inv_1", {"motive": "02"}))
+        self.assertEqual((r.status_code, r.json()["estatus"]), (200, "cancelada"))
+
+    def test_motive_01_and_04_need_the_replacement_invoice(self):
+        for motivo in ("01", "04"):
+            r, rq = self.cancelar({"motivo": motivo}, _resp(200, {}))
+            self.assertEqual(r.status_code, 400, motivo)
+            rq.assert_not_called()
+        r, rq = self.cancelar({"motivo": "01", "sustitucion": "inv_2"}, _resp(200, {"id": "inv_1", "status": "canceled"}))
+        self.assertEqual(rq.call_args[1]["params"], {"motive": "01", "substitution": "inv_2"})
+        self.assertEqual(r.json()["estatus"], "cancelada")
+
+    def test_cancellation_waiting_for_the_receptor_stays_valid_and_blocks_a_new_invoice(self):
+        r, _ = self.cancelar({"motivo": "03"}, _resp(200, {"id": "inv_1", "status": "valid", "uuid": "U-1", "cancellation_status": "pending"}))
+        self.assertEqual((r.status_code, r.json()["estatus"]), (200, "cancelando"))
+        self.assertTrue(AuditoriaLog.objects.filter(accion="factura_cancelacion_solicitada").exists())
+        self.assertEqual(self.pedir().json()["codigo"], "ya_facturada")
+        with mock.patch("apps.billing.cfdi.requests.request", return_value=_resp(200, {"id": "inv_1", "status": "canceled", "uuid": "U-1"})):
+            j = api(self.cli).get(f"/api/ordenes/{self.o.pk}/facturas/").json()
+        self.assertEqual(j[0]["estatus"], "cancelada")  # the list picked up the SAT's answer
+        with mock.patch("apps.billing.cfdi.requests.request", return_value=_resp(200, {"id": "inv_3", "uuid": "U-3"})):
+            self.assertEqual(self.pedir().status_code, 201)
+
+    def test_an_answer_that_says_nothing_about_the_cancellation_is_not_trusted(self):
+        r, _ = self.cancelar({"motivo": "02"}, _resp(200, {"id": "inv_1", "status": "valid", "uuid": "U-1", "cancellation_status": "none"}))
+        self.assertEqual((r.status_code, r.json()["motivo"]), (502, "pac_respuesta_invalida"))
+        self.assertEqual(FacturaCfdi.objects.get().estatus_timbrado, EstatusTimbrado.TIMBRADA)

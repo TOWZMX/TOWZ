@@ -44,17 +44,20 @@ Decision for the manager: which providers are wanted at launch (Google, Facebook
 ## 2. CFDI 4.0 invoicing
 
 **Backend: built, off by default.** `apps/billing/cfdi.py` defines a provider interface, a test provider (`falso`) and a
-Facturapi adapter written from its public documentation. Endpoints:
+Facturapi adapter. On 9 Dec 2026 the adapter was checked against Facturapi's public API reference (see "What was checked" below); it has still never
+run against their servers, because there is no account or key yet. Endpoints:
 
-- `POST /api/ordenes/<id>/factura/` body `{rfc?, razon_social, codigo_postal, regimen_fiscal, uso_cfdi?="G03"}`. The client of a finished order (or an organization user with `permiso_facturacion`, or an admin) asks for the CFDI. If `rfc` is omitted the client's saved `rfc_facturacion` is used. One active invoice per order (`ya_facturada`, 409). A failed attempt is stored as `error` and can be retried.
-- `GET /api/ordenes/<id>/facturas/`, `GET /api/facturas/<id>/archivo/<pdf|xml>/` (proxied from the PAC), `POST /api/facturas/<id>/cancelar/` (admin, SAT motive 01 to 04).
+- `POST /api/ordenes/<id>/factura/` body `{rfc?, razon_social, codigo_postal, regimen_fiscal, uso_cfdi?="G03"}`. The client of a finished order (or an organization user with `permiso_facturacion`, or an admin) asks for the CFDI. If `rfc` is omitted the client's saved `rfc_facturacion` is used. One active invoice per order (`ya_facturada`, 409). A failed attempt is stored as `error` and can be retried. The generic RFCs `XAXX010101000` and `XEXX010101000` are refused with `rfc_generico_no_soportado`: Facturapi asks for global-invoice data for them, and the global invoice is not built.
+- `GET /api/ordenes/<id>/facturas/` (it also asks the PAC about any invoice still pending), `POST /api/facturas/<id>/actualizar/` (same check for one invoice), `GET /api/facturas/<id>/archivo/<pdf|xml>/` (proxied from the PAC), `POST /api/facturas/<id>/cancelar/` (admin) with `{motivo: 01..04, sustitucion?}`: `sustitucion`, the id or UUID of the replacing invoice, is required for 01 and 04.
+- Invoice states: `pendiente` (the PAC accepted the request, HTTP 202, but has not stamped it yet; the list or `actualizar` picks up the UUID later, and meanwhile no second invoice can be requested), `timbrada`, `cancelando` (cancellation requested; the receptor or the SAT still has to confirm, the invoice stays valid and blocks a new one until it resolves), `cancelada`, `error`.
 - SAT mapping: cash is `PUE`/`01`; card is `PUE`/`04`; credit organizations are `PPD`/`99`.
+- `es_prueba` is true when the PAC answers `livemode: false` (any `sk_test_` key) and for the `falso` provider: such an invoice has no fiscal value, and Central labels it.
 
 Variables: `CFDI_PROVEEDOR` = `facturapi` (or `falso` for demos: its invoices say `es_prueba: true` and have no fiscal value), `FACTURAPI_API_KEY` (use the **test** key first), `FACTURAPI_URL` (default is the v2 API), `CFDI_CLAVE_PROD_SERV` (default `78101800`), `CFDI_CLAVE_UNIDAD` (default `E48`), `CFDI_PRECIO_INCLUYE_IVA` (default true).
 
 **The three fiscal defaults are now editable (9 Dec 2026).** `CFDI_CLAVE_PROD_SERV`, `CFDI_CLAVE_UNIDAD` and `CFDI_PRECIO_INCLUYE_IVA` only seed the first row of a new single-row table, `ConfiguracionFiscal` (`apps/billing`). From then on the superuser changes them in Central's Panel de Control, tab *Costos*, section *Facturación* (or in Django admin → Billing → Configuración fiscal), and a later change of the environment variable does nothing. It lives in billing, and not in `ConfiguracionGlobal`, because only invoicing uses it. `GET/PATCH /api/central/fiscal/` is superuser-only; a change is written to the audit log with the old and new values. Validation: product key = 8 digits, unit key = 2 or 3 letters or digits (stored in capitals). The accountant must confirm the product key before the first real invoice.
 
-**Not built:** the monthly global invoice for tickets nobody asked to invoice (`es_global`), the payment complement (REP 2.0) for PPD credit orders, emailing the invoice, and any screen in the apps (Cliente has an RFC field in the profile but no "pedir factura" button).
+**Not built:** the monthly global invoice for tickets nobody asked to invoice (`es_global`), the payment complement (REP 2.0) for PPD credit orders, emailing the invoice, and a Cliente screen (Central has the invoice section in the order detail, but Cliente has only an RFC field in the profile and no "pedir factura" button). Central's invoice section does not know the new `cancelando` state yet and would label it as an error.
 
 **Needs from the manager or accountant (decisions that change the numbers):**
 1. Does the price the client pays already include 16% VAT? (`CFDI_PRECIO_INCLUYE_IVA`.) Is there any VAT-exempt part?
@@ -62,13 +65,22 @@ Variables: `CFDI_PROVEEDOR` = `facturapi` (or `falso` for demos: its invoices sa
 3. Whether credit orders (government, insurers, companies) are invoiced per order (PPD plus REP) or monthly.
 4. The tax regime of the issuing company, and whether the fleet owners invoice their own part or TOWZ invoices everything (this changes who is the issuer).
 
-**Needs from the user (accounts):**
-1. A PAC account. Facturapi is the one coded: <https://www.facturapi.io>, create an organization, then in its dashboard the test key (`sk_test_…`) and later the live key.
-2. The issuing company's **RFC, legal name, fiscal postal code and tax regime**, exactly as in its Constancia de Situación Fiscal.
-3. The **CSD** (certificate and private key `.cer` and `.key` plus their password) from the SAT. These go into the PAC's dashboard, never into chat, email or this repo.
-4. A decision between Facturapi and the other candidate (SW Sapien): changing means writing one more adapter, nothing else.
+**What was checked against Facturapi's reference (9 Dec 2026), and what was not**
 
-Before going live, run one real stamping against the PAC sandbox and compare the request fields with `ProveedorFacturapi.timbrar`.
+Confirmed: base URL `https://www.facturapi.io/v2` and `Authorization: Bearer <secret key>` (`sk_test_…` is test mode); `POST /invoices` with an inline customer (`legal_name`, `tax_id`, `tax_system`, `address.zip`, `email`) and items with `product` (`description`, `product_key`, `unit_key`, `unit_name`, `price`, `tax_included`, `taxes`); `use`, `payment_form`, `payment_method` (PUE default), `type` (I default), `external_id`, `idempotency_key`; the response fields `id`, `uuid`, `status` (`valid`, `draft`, `canceled`), `cancellation_status` (`none`, `pending`, `verifying`), `total`, `verification_url`, `livemode`; `DELETE /invoices/{id}?motive=&substitution=` (substitution required for 01 and 04; the invoice may stay `valid` with a pending cancellation); `GET /invoices/{id}/pdf`, `/xml`, `/zip`; error bodies `{message, code, errors[]}` with 400, 401, 404, 409 (`idempotency_key_in_use`), 429, 500; HTTP 202 for "accepted, not stamped yet", which Facturapi retries about every 10 minutes up to five times. The adapter was changed to match: it now sends `type`, `unit_name`, `external_id` and `idempotency_key` (our invoice id), asks for Spanish error text, waits up to 30 s, keeps a 202 as `pendiente`, sends `substitution`, understands a cancellation that is still pending, maps 404, 409 and 429, and falls back to `application/pdf` or `application/xml` when the download has no content type.
+
+Not confirmed from the public pages, to test in the sandbox: what a brand-new test organization must have configured before its first invoice (legal data, series, certificates; the reference points to a separate "initial setup of an organization" page); whether test mode needs a CSD (the pricing page only says test mode needs no credit card); the exact error Facturapi returns when the receptor's name, postal code or regime do not match the SAT; whether a repeated `idempotency_key` after a finished request returns the original invoice (the reference says only that a key in use returns 409 and that the original response is not replayed); the response `Content-Type` of the direct PDF/XML download; and the rules for the "público en general" receptor (the reference says `use` becomes `S01` and `global` data is required; we do not build that case yet).
+
+Known gap: if the PAC stamps an invoice but our request times out, the attempt is stored as `error`, and a retry creates a second attempt with a new idempotency key. Staff can find the first one in the Facturapi dashboard by its `external_id` (our invoice id) and cancel it.
+
+**Needs from the user (accounts), step by step, test mode first:**
+1. Go to <https://www.facturapi.io> and create an account. Test mode needs no credit card; the pricing page lists a 14-day trial of the API licence for live use and $0.60 MXN per stamp.
+2. In the dashboard create the organization for the issuer (the company that will issue the invoices; whose RFC is still open, see the decisions above). Fill in its legal data exactly as in its Constancia de Situación Fiscal: legal name, RFC, fiscal postal code, tax regime. Add an invoice series if the dashboard asks for one.
+3. Stay in **test mode**. In the organization's API keys section copy the **secret** key: it starts with `sk_test_`. Never paste it in chat; it goes only into Railway. Keys are limited (5 per hour, 10 per day), so create one and keep it.
+4. In Railway, on the backend service, set `CFDI_PROVEEDOR` = `facturapi` and `FACTURAPI_API_KEY` = the `sk_test_` key. `FACTURAPI_URL` keeps its default. Redeploy.
+5. In Central open a finished order, press "Pedir factura" and use fiscal data that is valid for the test organization. Expected: the invoice shows as "Factura de prueba" with a UUID. If the dashboard or the response asks for something else (certificates, series), tell me what it says and I will adjust.
+6. For live use later: the issuer's **CSD** (`.cer`, `.key` and its password) uploaded in the dashboard only, the live key (`sk_live_…`) in `FACTURAPI_API_KEY`, and the accountant's answers on the product key and VAT. The three fiscal defaults are edited in Central's Panel, not in Railway.
+7. A decision between Facturapi and the other candidate (SW Sapien): changing means writing one more adapter, nothing else.
 
 ## 3. Push notifications
 

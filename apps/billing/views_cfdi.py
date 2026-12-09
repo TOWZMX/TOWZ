@@ -18,7 +18,9 @@ from apps.orders.models import EstatusOrden, MetodoPago, Orden
 from . import cfdi
 from .models import EstatusTimbrado, FacturaCfdi, MetodoSat
 
-ACTIVAS = (EstatusTimbrado.PENDIENTE, EstatusTimbrado.TIMBRADA)
+ACTIVAS = (EstatusTimbrado.PENDIENTE, EstatusTimbrado.TIMBRADA, EstatusTimbrado.CANCELANDO)
+EN_TRAMITE = (EstatusTimbrado.PENDIENTE, EstatusTimbrado.CANCELANDO)
+RFC_GENERICOS = ("XAXX010101000", "XEXX010101000")  # public in general / foreign: they need the monthly global invoice, which is not built
 STAFF = (RolUsuario.ADMIN, RolUsuario.SUPERUSUARIO)
 
 
@@ -74,6 +76,8 @@ class FacturarOrdenView(APIView):
         rfc = d.get("rfc") or (orden.cliente.rfc_facturacion or "")
         if not rfc:
             return _err("rfc_requerido")
+        if rfc.upper() in RFC_GENERICOS:
+            return _err("rfc_generico_no_soportado")  # the PAC would ask for global-invoice data we do not collect
         if orden.estatus not in (EstatusOrden.COMPLETADA, EstatusOrden.LIQUIDADA) or not orden.total_final or orden.total_final <= 0:
             return _err("orden_no_facturable", status.HTTP_409_CONFLICT)
         proveedor = cfdi.obtener_proveedor()
@@ -104,10 +108,27 @@ class FacturarOrdenView(APIView):
             f.save(update_fields=["estatus_timbrado", "error_pac"])
             registrar(request.user, "cliente", "factura_error", folio=orden.folio_global or "", factura=str(f.pk), codigo=e.codigo)
             return _err("pac_error", status.HTTP_502_BAD_GATEWAY, motivo=e.codigo, detalle=e.detalle, factura=str(f.pk))
-        f.estatus_timbrado, f.uuid_sat, f.pac_referencia, f.es_prueba, f.error_pac = EstatusTimbrado.TIMBRADA, r.uuid_sat, r.referencia[:80], r.es_prueba, ""
+        nuevo = EstatusTimbrado.PENDIENTE if r.pendiente else EstatusTimbrado.TIMBRADA  # pending: the PAC will stamp it, see `actualizar`
+        f.estatus_timbrado, f.uuid_sat, f.pac_referencia, f.es_prueba, f.error_pac = nuevo, r.uuid_sat, r.referencia[:80], r.es_prueba, ""
         f.save(update_fields=["estatus_timbrado", "uuid_sat", "pac_referencia", "es_prueba", "error_pac"])
-        registrar(request.user, "cliente", "factura_timbrada", folio=orden.folio_global or "", factura=str(f.pk), uuid=r.uuid_sat, prueba=r.es_prueba)
+        registrar(request.user, "cliente", "factura_pendiente" if r.pendiente else "factura_timbrada", folio=orden.folio_global or "", factura=str(f.pk), uuid=r.uuid_sat, prueba=r.es_prueba)
         return Response(_json(f), status=status.HTTP_201_CREATED)
+
+
+def _refrescar(f: FacturaCfdi, proveedor) -> None:
+    """Ask the PAC where a pending stamp or a pending cancellation stands and record it. Never raises: the list must still load."""
+    if f.estatus_timbrado not in EN_TRAMITE or not f.pac_referencia or proveedor is None:
+        return
+    try:
+        e = proveedor.consultar(f.pac_referencia)
+    except cfdi.ErrorProveedor:
+        return
+    nuevo = {"timbrada": EstatusTimbrado.TIMBRADA, "cancelada": EstatusTimbrado.CANCELADA, "cancelando": EstatusTimbrado.CANCELANDO}.get(e.estado)
+    if nuevo is None or (nuevo == f.estatus_timbrado and e.uuid_sat == f.uuid_sat):
+        return
+    f.estatus_timbrado, f.uuid_sat = nuevo, e.uuid_sat or f.uuid_sat
+    f.save(update_fields=["estatus_timbrado", "uuid_sat"])
+    registrar(None, "sistema", "factura_actualizada", factura=str(f.pk), estatus=nuevo, uuid=f.uuid_sat)
 
 
 class FacturasDeOrdenView(APIView):
@@ -115,7 +136,23 @@ class FacturasDeOrdenView(APIView):
         orden = get_object_or_404(Orden, pk=pk)
         if not _puede(request.user, orden):
             return _err("sin_permiso", status.HTTP_403_FORBIDDEN)
-        return Response([_json(f) for f in orden.facturas.order_by("-creado_en")])
+        facturas = list(orden.facturas.order_by("-creado_en"))
+        if any(f.estatus_timbrado in EN_TRAMITE for f in facturas):
+            proveedor = cfdi.obtener_proveedor()
+            for f in facturas:
+                _refrescar(f, proveedor)
+        return Response([_json(f) for f in facturas])
+
+
+class ActualizarFacturaView(APIView):
+    """Same check the list does, on demand for one invoice (the Central screen's refresh button)."""
+
+    def post(self, request, pk):
+        f = get_object_or_404(FacturaCfdi.objects.select_related("orden"), pk=pk)
+        if not _puede(request.user, f.orden):
+            return _err("sin_permiso", status.HTTP_403_FORBIDDEN)
+        _refrescar(f, cfdi.obtener_proveedor())
+        return Response(_json(f))
 
 
 class ArchivoFacturaView(APIView):
@@ -141,6 +178,12 @@ class ArchivoFacturaView(APIView):
 
 class CancelarFacturaSerializer(serializers.Serializer):
     motivo = serializers.ChoiceField(choices=["01", "02", "03", "04"], default="02")  # SAT cancellation motives
+    sustitucion = serializers.CharField(max_length=80, required=False, allow_blank=True)  # id or UUID of the replacement invoice
+
+    def validate(self, d):
+        if d["motivo"] in ("01", "04") and not d.get("sustitucion", "").strip():
+            raise serializers.ValidationError({"sustitucion": "Con el motivo 01 o 04 hay que indicar la factura que la sustituye."})
+        return d
 
 
 class CancelarFacturaView(APIView):
@@ -157,10 +200,12 @@ class CancelarFacturaView(APIView):
         if proveedor is None:
             return _err("facturacion_no_configurada", status.HTTP_503_SERVICE_UNAVAILABLE)
         try:
-            proveedor.cancelar(f.pac_referencia, s.validated_data["motivo"])
+            resultado = proveedor.cancelar(f.pac_referencia, s.validated_data["motivo"], s.validated_data.get("sustitucion", "").strip())
         except cfdi.ErrorProveedor as e:
             return _err("pac_error", status.HTTP_502_BAD_GATEWAY, motivo=e.codigo, detalle=e.detalle)
-        f.estatus_timbrado = EstatusTimbrado.CANCELADA
+        # The SAT may need the receptor's approval: until it answers the invoice stays valid and the status is "cancelando".
+        f.estatus_timbrado = EstatusTimbrado.CANCELADA if resultado == "cancelada" else EstatusTimbrado.CANCELANDO
         f.save(update_fields=["estatus_timbrado"])
-        registrar(request.user, "central", "factura_cancelada", folio=f.orden.folio_global or "", factura=str(f.pk), motivo=s.validated_data["motivo"])
+        registrar(request.user, "central", "factura_cancelada" if resultado == "cancelada" else "factura_cancelacion_solicitada",
+                  folio=f.orden.folio_global or "", factura=str(f.pk), motivo=s.validated_data["motivo"])
         return Response(_json(f))
