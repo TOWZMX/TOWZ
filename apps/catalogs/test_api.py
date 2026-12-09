@@ -171,3 +171,20 @@ class AgendaTests(PanelBase):
         self.assertEqual(self.adm.post("/api/central/agenda/agencias/importar/", {"filas": []}, format="json").status_code, 400)
         self.assertEqual(self.cabina.post("/api/central/agenda/agencias/importar/", {"filas": filas}, format="json").status_code, 403)
         self.assertTrue(AuditoriaLog.objects.filter(accion="agenda_importacion").exists())
+
+
+class LogsTests(PanelBase):
+    def test_superuser_reads_the_trail_newest_first_and_can_filter(self):
+        self.sup.post("/api/central/festivos/", {"fecha": "2027-05-05", "conmemoracion": "Prueba"}, format="json")
+        self.sup.put("/api/central/costos/", {"A": {"por_km": "41"}}, format="json")
+        filas = self.sup.get("/api/central/logs/").json()
+        self.assertEqual([f["accion"] for f in filas[:2]], ["tarifa_modificada", "festivo_agregado"])
+        self.assertEqual((filas[0]["usuario"], filas[0]["rol"], filas[0]["app"]), ("sup@x.com", "superusuario", "central"))
+        solo = self.sup.get("/api/central/logs/?q=festivo").json()
+        self.assertTrue(solo and all("festivo" in f["accion"] for f in solo))
+        self.assertEqual(len(self.sup.get("/api/central/logs/?limit=1").json()), 1)
+        self.assertEqual(len(self.sup.get("/api/central/logs/?limit=abc").json()), len(filas))
+
+    def test_nobody_else_reads_it(self):
+        for c in (self.adm, api(usuario("c@x.com", RolUsuario.CLIENTE)), api(usuario("s@x.com", RolUsuario.SERVICIO_CLIENTE))):
+            self.assertEqual(c.get("/api/central/logs/").status_code, 403)

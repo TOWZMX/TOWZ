@@ -355,3 +355,30 @@ class AgendaImportarView(APIView):
         EntradaAgenda.objects.bulk_create(nuevas)
         registrar(request.user, "central", "agenda_importacion", tipo=tipo, agregadas=len(nuevas), omitidas=omitidas, con_error=len(errores))
         return Response({"agregadas": len(nuevas), "omitidas": omitidas, "errores": errores})
+
+
+# ---------------------------------------------------------------- audit trail
+class LogsView(APIView):
+    """Latest entries of the audit trail, newest first. Superuser only. `?q=` filters by action, user or folio; `?limit=` (default 300, max 1000)."""
+
+    permission_classes = [EsSuperusuario]
+
+    @extend_schema(responses={200: None})
+    def get(self, request):
+        from django.db.models import Q
+
+        from apps.audit.models import AuditoriaLog
+
+        try:
+            limite = max(1, min(int(request.query_params.get("limit", 300)), 1000))
+        except ValueError:
+            limite = 300
+        qs = AuditoriaLog.objects.select_related("usuario").order_by("-ts", "-id")
+        q = request.query_params.get("q", "").strip()
+        if q:
+            qs = qs.filter(Q(accion__icontains=q) | Q(usuario__correo__icontains=q) | Q(folio_relacionado__icontains=q) | Q(usuario_rol__icontains=q) | Q(app_origen__icontains=q))
+        return Response([
+            {"id": a.pk, "ts": a.ts.isoformat(), "usuario": a.usuario.correo if a.usuario else "", "rol": a.usuario_rol, "app": a.app_origen,
+             "accion": a.accion, "folio": a.folio_relacionado, "placa": a.placa_consultada, "detalle": a.detalle}
+            for a in qs[:limite]
+        ])

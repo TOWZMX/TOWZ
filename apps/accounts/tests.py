@@ -325,6 +325,19 @@ class DirectoryTests(Base):
         self.assertIn("/restablecer?token=", mail.outbox[0].body)
         self.assertTrue(AuditoriaLog.objects.filter(accion="usuario_creado", usuario=self.admin).exists())
 
+    def test_the_response_says_whether_the_invitation_could_be_sent(self):
+        self.entrar(self.admin)
+        r = self.c.post("/api/usuarios/", {"correo": "uno@x.com", "nombre_pila": "Uno", "rol": "consultor"}, format="json")
+        self.assertTrue(r.json()["invitacion_enviada"])
+        with override_settings(EMAIL_BACKEND="django.core.mail.backends.dummy.EmailBackend"):
+            r = self.c.post("/api/usuarios/", {"correo": "dos@x.com", "nombre_pila": "Dos", "rol": "consultor"}, format="json")
+        self.assertEqual((r.status_code, r.json()["invitacion_enviada"]), (201, False))
+
+    def test_list_can_be_limited_to_several_roles(self):
+        self.entrar(self.admin)
+        roles = {u["rol"] for u in self.c.get("/api/usuarios/?rol=servicio_cliente,consultor").json()}
+        self.assertEqual(roles, {"servicio_cliente", "consultor"})
+
     def test_invited_user_sets_password_and_logs_in(self):
         self.entrar(self.admin)
         self.c.post("/api/usuarios/", {"correo": "nuevo@x.com", "nombre_pila": "Nuevo", "rol": "consultor"}, format="json")

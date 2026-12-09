@@ -2,6 +2,7 @@ import uuid
 
 from django.core import signing
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.conf import settings
 from django.db import transaction
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, status, viewsets
@@ -311,7 +312,7 @@ class UsuarioViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
     def get_queryset(self):
         qs = super().get_queryset()
         rol = self.request.query_params.get("rol")
-        return qs.filter(rol=rol) if rol else qs
+        return qs.filter(rol__in=[r for r in rol.split(",") if r]) if rol else qs
 
     def get_serializer_class(self):
         if self.action == "create":
@@ -333,7 +334,9 @@ class UsuarioViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             raise ValidationError({"rol": e.messages})
         emails.enviar_reset(u, invitacion=True, app="central" if u.rol in ROLES_STAFF else "cliente")
         registrar(request.user, "central", "usuario_creado", usuario_id=str(u.pk), rol=u.rol)
-        return Response(sz.UsuarioAdminSerializer(u).data, status=status.HTTP_201_CREATED)
+        # Without an email provider the invitation goes nowhere: say so, so Central does not promise a link that never arrives.
+        enviado = not settings.EMAIL_BACKEND.endswith("dummy.EmailBackend")
+        return Response({**sz.UsuarioAdminSerializer(u).data, "invitacion_enviada": enviado}, status=status.HTTP_201_CREATED)
 
     def partial_update(self, request, *args, **kwargs):
         u = self.get_object()
