@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 from .models import DispositivoPush, Plataforma
 
 
-class RegistroSerializer(serializers.Serializer):
+class RegistroDispositivoSerializer(serializers.Serializer):
     token = serializers.CharField(max_length=512)
     plataforma = serializers.ChoiceField(choices=Plataforma.choices)
     app = serializers.ChoiceField(choices=["cliente", "drive", "central"])
@@ -19,9 +19,9 @@ class BajaSerializer(serializers.Serializer):
 class RegistrarDispositivoView(APIView):
     """The app sends its push token after sign-in. The same token moves to whoever is signed in now."""
 
-    @extend_schema(request=RegistroSerializer, responses={204: None})
+    @extend_schema(request=RegistroDispositivoSerializer, responses={204: None})
     def post(self, request):
-        s = RegistroSerializer(data=request.data)
+        s = RegistroDispositivoSerializer(data=request.data)
         s.is_valid(raise_exception=True)
         d = s.validated_data
         DispositivoPush.objects.update_or_create(token=d["token"], defaults={"usuario": request.user, "plataforma": d["plataforma"], "app": d["app"], "activo": True})

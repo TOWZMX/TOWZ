@@ -18,10 +18,10 @@ class UnidadSerializer(serializers.ModelSerializer):
                   "lat", "lng", "velocidad_kmh", "ultimo_ping_ts", "documentos", "bloqueada_por_documentos"]
         read_only_fields = fields
 
-    def get_documentos(self, u):
+    def get_documentos(self, u) -> list[dict]:
         return documentos.detalle_para_api(documentos.avisos(u.operador_actual, u))
 
-    def get_bloqueada_por_documentos(self, u):
+    def get_bloqueada_por_documentos(self, u) -> bool:
         return bool(documentos.bloqueantes(u.operador_actual, u))
 
 

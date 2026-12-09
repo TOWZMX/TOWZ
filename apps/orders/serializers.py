@@ -53,29 +53,29 @@ class OrdenSerializer(serializers.ModelSerializer):
         fields = sorted({f for v in VISTAS.values() for f in v})
         read_only_fields = fields
 
-    def get_cliente_info(self, o):
+    def get_cliente_info(self, o) -> dict:
         # Only the first name: the phone is never exposed between client and operator.
         return {"nombre_pila": o.cliente.nombre_pila}
 
-    def get_operador_info(self, o):
+    def get_operador_info(self, o) -> dict | None:
         if not o.operador_id:
             return None
         return {"nombre_pila": o.operador.nombre_pila, "avatar_url": o.operador.avatar_url}
 
-    def get_unidad_info(self, o):
+    def get_unidad_info(self, o) -> dict | None:
         u = o.unidad
         if not u:
             return None
         return {"placas": u.placas, "marca_modelo_anio": u.marca_modelo_anio, "numero_economico": u.numero_economico,
                 "lat": u.lat, "lng": u.lng, "ultimo_ping_ts": u.ultimo_ping_ts}
 
-    def get_segundos_buscando(self, o):
+    def get_segundos_buscando(self, o) -> int | None:
         return int(segundos_buscando(o)) if o.estatus == "buscando" else None
 
-    def get_alerta_central(self, o):
+    def get_alerta_central(self, o) -> bool:
         return alerta_central(o)
 
-    def get_busqueda_agotada(self, o):
+    def get_busqueda_agotada(self, o) -> bool:
         return o.estatus == "buscando" and busqueda_agotada(o)
 
     def to_representation(self, instance):
