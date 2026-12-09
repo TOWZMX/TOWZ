@@ -75,7 +75,8 @@ Before going live, run one real stamping against the PAC sandbox and compare the
 - `notificar(evento, usuarios, orden=…, estatus=…)` in `apps/notifications/servicio.py` sends to every active device, logs each send in `EnvioPush`, switches off tokens the provider says are dead, and never raises. `al_confirmar(...)` does the same after the database transaction commits.
 - Events and texts (Spanish, in `TEXTOS` and `ESTATUS_CLIENTE`): `oferta_nueva` (operators), `orden_aceptada`, `estatus_orden` (en_origen, maniobra, en_traslado, descenso, completada) and `busqueda_agotada` (client), `orden_cancelada_cliente` (operator), `orden_cancelada_operador` (client), `efectivo_suspendido` (owner), `pago_dispersado` and `pago_fallido` (owner).
 - **Already wired:** `pago_dispersado` and `pago_fallido` in `apps/billing/payouts.py`.
-- **Not wired yet (these live in `apps/orders` and were left alone):** call `al_confirmar` from `services.aceptar` (to the client), `services.avanzar` (to the client, with `estatus=`), `services.cancelar` (to the other party), from the ring broadcast that creates offers (to the operators in range), and from `revisar_limite_efectivo` when cash is suspended.
+- **Wired in the order flow (9 Dec):** `orden_aceptada` and `estatus_orden` to the client, `orden_cancelada_cliente` to the operator, `orden_cancelada_operador` (operator or Central cancels) to the client, and `efectivo_suspendido` to the fleet owner. Tests in `apps/orders/test_push.py`.
+- **Still not wired:** `oferta_nueva` (offers are found by polling; a push needs a query for operators in range at the moment the order is created) and `busqueda_agotada` (it is computed, there is no event to hook).
 
 Variables: `PUSH_PROVEEDOR` = `fcm`, `FCM_PROJECT_ID`, `FCM_CREDENCIALES_JSON` (the whole service-account JSON as one value). `falso` keeps pushes in memory for tests.
 

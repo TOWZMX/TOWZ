@@ -33,6 +33,15 @@ class ReglaDeNegocio(Exception):
 
 # ---- history ---------------------------------------------------------------------------------
 
+def _avisar(evento, usuarios, orden=None, estatus=None):
+    """Push after the transaction commits; a push problem never touches the order flow."""
+    try:
+        from apps.notifications.servicio import al_confirmar
+        al_confirmar(evento, [u for u in usuarios if u is not None], orden=orden, estatus=estatus)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def registrar_estatus(orden, usuario=None, lat=None, lng=None):
     OrdenEstatusHistorial.objects.create(orden=orden, estatus=orden.estatus, usuario=usuario, lat=lat, lng=lng)
 
@@ -160,6 +169,7 @@ def aceptar(orden_id, usuario, unidad_id, ahora=None) -> Orden:
         if usuario.pendiente_validacion or not usuario.activo:
             raise ReglaDeNegocio("operador_no_validado", 403)
         _asignar(orden, unidad, usuario, forzada=False)
+        _avisar("orden_aceptada", [orden.cliente], orden)
     return orden
 
 
@@ -239,6 +249,7 @@ def avanzar(orden_id, usuario, nuevo: str, lat=None, lng=None) -> Orden:
             orden.unidad.estatus_operativo = ESTATUS_UNIDAD[nuevo]
             orden.unidad.save(update_fields=["estatus_operativo"])
         registrar_estatus(orden, usuario, lat, lng)
+        _avisar("estatus_orden", [orden.cliente], orden, estatus=nuevo)
     return orden
 
 
@@ -280,6 +291,7 @@ def revisar_limite_efectivo(org):
         org.efectivo_suspendido = True
         org.save(update_fields=["efectivo_suspendido"])
         registrar(None, "sistema", "efectivo_suspendido_por_limite", organizacion=str(org.pk), saldo=str(saldo))
+        _avisar("efectivo_suspendido", list(org.usuarios.filter(rol=RolUsuario.SOCIO_FLOTILLA, activo=True)))
 
 
 # ---- cancellation ----------------------------------------------------------------------------
@@ -321,4 +333,8 @@ def cancelar(orden_id, usuario, motivo=None, razon="") -> Orden:
         pagos.programar(orden, "capturar", min(c.cargo, orden.total_final)) if c.cargo > 0 else pagos.programar(orden, "liberar")
         if es_admin and not es_cliente:
             registrar(usuario, "central", "orden_cancelada_por_central", folio=orden.folio_global or "", cargo=str(c.cargo))
+        if es_cliente:
+            _avisar("orden_cancelada_cliente", [orden.operador], orden)
+        else:
+            _avisar("orden_cancelada_operador", [orden.cliente], orden)
     return orden
