@@ -14,26 +14,12 @@ import {
 } from "./datos";
 import { emitirEvento, leerLog } from "../utils/syncLog";
 import { db } from "../services/towzStorage";
+import { Caja, Toggle, Num } from "./PanelUi";
+import { TabCondicionesApi, TabCostosApi, TabFestivosApi } from "./PanelPrecios";
+import { hayApi } from "../services/api";
 
 const ISO = (d: Date) => d.toISOString().slice(0, 10);
 const DIAS_SEM = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
-
-/* ---- helpers UI ---- */
-const Caja = ({ titulo, desc, children }: { titulo: string; desc?: string; children: React.ReactNode }) => (
-  <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 space-y-3">
-    <div><p className="text-white font-bold text-sm">{titulo}</p>{desc && <p className="text-neutral-500 text-[11px] mt-0.5">{desc}</p>}</div>
-    {children}
-  </div>
-);
-const Toggle = ({ on, onClick }: { on: boolean; onClick: () => void }) => (
-  <button onClick={onClick} className={`w-12 h-7 rounded-full relative transition active:scale-95 ${on ? "bg-orange-600" : "bg-neutral-700"}`}>
-    <span className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${on ? "left-6" : "left-1"}`} />
-  </button>
-);
-const Num = ({ v, set, min = 0, max = 99999 }: { v: number; set: (n: number) => void; min?: number; max?: number }) => (
-  <input type="number" value={v} min={min} max={max} onChange={e => set(Math.max(min, Math.min(max, Number(e.target.value) || 0)))}
-    className="w-24 h-9 rounded-lg bg-neutral-800 border border-neutral-700 px-2 text-sm text-white text-right focus:outline-none focus:border-orange-600" />
-);
 
 /* ================= 1. CONDICIONES ================= */
 function TabCondiciones({ cfg, setCfg }: { cfg: CfgCentral; setCfg: (c: CfgCentral) => void }) {
@@ -543,11 +529,11 @@ export default function PanelControl({ yo }: { yo: string }) {
             className={`h-9 px-3.5 rounded-xl text-xs font-bold border active:scale-95 transition ${tab === k ? "bg-orange-600 border-orange-500 text-white" : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:border-neutral-600"}`}>{v}</button>
         ))}
       </div>
-      {tab === "condiciones" && <TabCondiciones cfg={cfg} setCfg={setCfg} />}
-      {tab === "costos" && <TabCostos cfg={cfg} setCfg={setCfg} />}
+      {tab === "condiciones" && (hayApi ? <TabCondicionesApi /> : <TabCondiciones cfg={cfg} setCfg={setCfg} />)}
+      {tab === "costos" && (hayApi ? <TabCostosApi /> : <TabCostos cfg={cfg} setCfg={setCfg} />)}
       {tab === "usuarios" && <TabUsuarios yo={yo} />}
       {tab === "agenda" && <TabAgendaMasiva yo={yo} />}
-      {tab === "festivos" && <TabFestivos cfg={cfg} setCfg={setCfg} yo={yo} />}
+      {tab === "festivos" && (hayApi ? <TabFestivosApi /> : <TabFestivos cfg={cfg} setCfg={setCfg} yo={yo} />)}
       {tab === "buzon" && <TabBuzon />}
       {tab === "logs" && <TabLogs />}
       {tab === "vehiculos" && <TabCatalogo tipo="civil" yo={yo} />}

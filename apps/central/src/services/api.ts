@@ -126,6 +126,16 @@ export type ResumenPagosApi = {
   organizaciones: { organizacion: string; organizacion_id: string; bruto: string; compensacion: string; neto: string; ordenes: number; en_revision: number; resultado: string }[];
 };
 
+export type CostosApi = Record<string, Record<"banderazo" | "por_km" | "cargo_minimo" | "cancelacion" | "maniobra_especial" | "hora_espera", string>>;
+export type VentanaApi = { id?: string; tipo: "pico" | "nocturno"; desde: string; hasta: string; pct: string; activo: boolean };
+export type CondicionesApi = {
+  ventanas: VentanaApi[];
+  fin_semana: { activo: boolean; pct: string; inicio: string; fin: string };
+  festivo: { activo: boolean; pct: string };
+  recargo_efectivo_pct: string;
+};
+export type FestivoApi = { id: string; fecha: string; conmemoracion: string; activo: boolean };
+
 export const apiCentral = {
   async login(correo: string, password: string): Promise<UsuarioApi> {
     const j = await peticion("/auth/login/", { cuerpo: { correo, password, app: "central" }, auth: false });
@@ -139,6 +149,13 @@ export const apiCentral = {
   },
   ordenes: () => peticion<any>("/ordenes/").then(r => (Array.isArray(r) ? r : r?.results ?? []) as OrdenCentralApi[]),
   unidades: () => peticion<UnidadCentralApi[]>("/central/unidades/"),
+  costos: () => peticion<CostosApi>("/central/costos/"),
+  guardarCostos: (c: Record<string, Record<string, string>>) => peticion<CostosApi>("/central/costos/", { metodo: "PUT", cuerpo: c }),
+  condiciones: () => peticion<CondicionesApi>("/central/condiciones/"),
+  guardarCondiciones: (c: Partial<CondicionesApi>) => peticion<CondicionesApi>("/central/condiciones/", { metodo: "PUT", cuerpo: c }),
+  festivos: () => peticion<FestivoApi[]>("/central/festivos/"),
+  agregarFestivo: (fecha: string, conmemoracion: string) => peticion<FestivoApi>("/central/festivos/", { cuerpo: { fecha, conmemoracion } }),
+  borrarFestivo: (id: string) => peticion(`/central/festivos/${id}/`, { metodo: "DELETE" }),
   pagosSocios: () => peticion<PagoSocioApi[]>("/pagos-socios/"),
   generarPagos: (simular: boolean) => peticion<ResumenPagosApi>("/pagos-socios/generar/", { cuerpo: { simular } }),
   pagoDispersado: (id: string, referencia: string) => peticion<PagoSocioApi>(`/pagos-socios/${id}/dispersado/`, { cuerpo: { referencia } }),
