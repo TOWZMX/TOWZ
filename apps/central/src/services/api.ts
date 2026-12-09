@@ -139,6 +139,12 @@ export type FestivoApi = { id: string; fecha: string; conmemoracion: string; act
 export type AgendaApi = { id: string; tipo: string; nombre: string; contacto: string; extra: Record<string, string>; contactos: number; creado: string };
 export type ImportacionAgendaApi = { agregadas: number; omitidas: number; errores: { fila: number; codigo: string }[] };
 
+export type UsuarioStaffApi = {
+  id: string; correo: string; nombre_pila: string; apellidos: string; telefono: string; rol: string; activo: boolean;
+  acceso_portal_viewer: boolean; creado_en: string; invitacion_enviada?: boolean;
+};
+export type LogApi = { id: number; ts: string; usuario: string; rol: string; app: string; accion: string; folio: string; placa: string; detalle: Record<string, unknown> };
+
 export const apiCentral = {
   async login(correo: string, password: string): Promise<UsuarioApi> {
     const j = await peticion("/auth/login/", { cuerpo: { correo, password, app: "central" }, auth: false });
@@ -163,6 +169,11 @@ export const apiCentral = {
   agregarAgenda: (tipo: string, d: { nombre: string; contacto: string; extra: Record<string, string> }) => peticion<AgendaApi>(`/central/agenda/${tipo}/`, { cuerpo: d }),
   importarAgenda: (tipo: string, filas: { nombre: string; contacto: string; extra: Record<string, string> }[]) =>
     peticion<ImportacionAgendaApi>(`/central/agenda/${tipo}/importar/`, { cuerpo: { filas } }),
+  usuariosStaff: () => peticion<UsuarioStaffApi[]>("/usuarios/?rol=superusuario,admin,servicio_cliente,consultor"),
+  crearUsuario: (d: Record<string, unknown>) => peticion<UsuarioStaffApi>("/usuarios/", { cuerpo: d }),
+  actualizarUsuario: (id: string, d: Record<string, unknown>) => peticion<UsuarioStaffApi>(`/usuarios/${id}/`, { metodo: "PATCH", cuerpo: d }),
+  enlacePassword: (correo: string) => peticion("/auth/olvide-password/", { cuerpo: { correo }, auth: false }),
+  logs: (q: string, limit = 400) => peticion<LogApi[]>(`/central/logs/?limit=${limit}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
   pagosSocios: () => peticion<PagoSocioApi[]>("/pagos-socios/"),
   generarPagos: (simular: boolean) => peticion<ResumenPagosApi>("/pagos-socios/generar/", { cuerpo: { simular } }),
   pagoDispersado: (id: string, referencia: string) => peticion<PagoSocioApi>(`/pagos-socios/${id}/dispersado/`, { cuerpo: { referencia } }),

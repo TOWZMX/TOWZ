@@ -16,6 +16,7 @@ import { emitirEvento, leerLog } from "../utils/syncLog";
 import { db } from "../services/towzStorage";
 import { Caja, Toggle, Num } from "./PanelUi";
 import { TabCondicionesApi, TabCostosApi, TabFestivosApi } from "./PanelPrecios";
+import { TabLogsApi, TabUsuariosApi } from "./PanelServidor";
 import { apiCentral, hayApi } from "../services/api";
 import { cargarAgenda, agregarEntrada, csvDeAgenda, filasDeCsv, mensajeAgenda, CAMPOS_EXTRA } from "./agendaDatos";
 
@@ -543,11 +544,11 @@ export default function PanelControl({ yo }: { yo: string }) {
       </div>
       {tab === "condiciones" && (hayApi ? <TabCondicionesApi /> : <TabCondiciones cfg={cfg} setCfg={setCfg} />)}
       {tab === "costos" && (hayApi ? <TabCostosApi /> : <TabCostos cfg={cfg} setCfg={setCfg} />)}
-      {tab === "usuarios" && <TabUsuarios yo={yo} />}
+      {tab === "usuarios" && (hayApi ? <TabUsuariosApi yo={yo} /> : <TabUsuarios yo={yo} />)}
       {tab === "agenda" && <TabAgendaMasiva yo={yo} />}
       {tab === "festivos" && (hayApi ? <TabFestivosApi /> : <TabFestivos cfg={cfg} setCfg={setCfg} yo={yo} />)}
       {tab === "buzon" && <TabBuzon />}
-      {tab === "logs" && <TabLogs />}
+      {tab === "logs" && (hayApi ? <TabLogsApi /> : <TabLogs />)}
       {tab === "vehiculos" && <TabCatalogo tipo="civil" yo={yo} />}
       {tab === "industrial" && <TabCatalogo tipo="industrial" yo={yo} />}
     </div>
