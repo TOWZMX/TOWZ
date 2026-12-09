@@ -89,3 +89,11 @@ $675.00 owner (of which $270 driver), $207.00 TOWZ, $18.00 API reserve. The owne
 
 Not covered: a declined card (use Conekta's decline test card to see the message), saved cards (a token is single-use,
 so the card is asked for at each request; the profile's "Agregar" button still shows the old placeholder text), 3-D Secure.
+
+## Weekly payout on staging
+`seed_demo` also adds three completed card trips ($900, $1,200, $1,500) inside the last full payout week, and a fake
+CLABE for "Grúas Demo MTY". It is safe to run again (fixed folios `TWD-...`). Demo run in Central, tab **Pagos**:
+1. **Calcular semana**: shows $2,700.00 of card trips, minus the cash the owner owes, and what will be paid.
+2. **Crear pagos**, then **Marcar como pagado** with any tracking key (for example `DEMO-SPEI-001`).
+3. Tab **Efectivo**: the cash balance dropped by what was offset.
+Staging only picks the trips up after the backend redeploys and the seed runs again (it runs at startup while `DEMO_SEED=true`).

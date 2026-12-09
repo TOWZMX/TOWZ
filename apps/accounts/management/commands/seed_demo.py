@@ -1,5 +1,7 @@
 """Demo data for rehearsals and screen recordings. Never runs unless DEMO_SEED=true and DEMO_PASSWORD is set."""
 import os
+from datetime import datetime, time, timedelta
+from decimal import Decimal as D
 
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
@@ -7,7 +9,10 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from apps.accounts.models import Organizacion, RolUsuario, Usuario
+from apps.billing.payouts import periodo_para
+from apps.catalogs.models import ConfiguracionGlobal
 from apps.fleet.models import EstatusUnidad, UnidadFlotilla
+from apps.orders.models import EstatusOrden, Orden
 
 CUENTAS = [
     # correo, rol, nombre, apellidos, telefono
@@ -18,6 +23,15 @@ CUENTAS = [
     ("cabina@demo.towz", RolUsuario.SERVICIO_CLIENTE, "Carla", "Cabina Demo", "8155556666"),
 ]
 
+
+# Fake CLABE (valid check digit) so the demo owner can be paid out. Not a real account.
+CLABE_DEMO = "002010077777777771"
+# Card trips of the last full week, so the weekly payout screen has something to show: (price, owner, TOWZ, API reserve, operator)
+VIAJES_SEMANA_PASADA = [
+    (D("900.00"), D("675.00"), D("207.00"), D("18.00"), D("270.00")),
+    (D("1200.00"), D("900.00"), D("276.00"), D("24.00"), D("360.00")),
+    (D("1500.00"), D("1125.00"), D("345.00"), D("30.00"), D("450.00")),
+]
 
 AVATAR_DEMO = "https://ui-avatars.com/api/?name=Demo+TOWZ&background=FF6B00&color=0a0a0a&size=256"
 
@@ -73,4 +87,29 @@ class Command(BaseCommand):
             organizacion=org, numero_economico="D01",
             defaults=dict(operador_actual=operador, tipo_unidad_id="A", marca_modelo_anio="Kenworth T270 2021", placas="TOW-001",
                           estatus_operativo=EstatusUnidad.DISPONIBLE, lat=o["lat"], lng=o["lng"], ultimo_ping_ts=timezone.now()))
+        if not org.clabe_interbancaria:
+            org.clabe_interbancaria = CLABE_DEMO
+            org.save(update_fields=["clabe_interbancaria"])
+        n = self.sembrar_semana_pasada(org, cuentas[RolUsuario.CLIENTE], operador)
+        self.stdout.write(f"Viajes con tarjeta de la semana pasada: {n} (para la pantalla de pagos).")
         self.stdout.write("Demo listo: " + ", ".join(c[0] for c in CUENTAS) + " (misma contraseña: la de DEMO_PASSWORD).")
+
+    def sembrar_semana_pasada(self, org, cliente, operador) -> int:
+        """Completed card trips inside the last full payout week. Safe to run again: each has a fixed folio."""
+        inicio, _ = periodo_para(timezone.localdate(), ConfiguracionGlobal.actual().payout_dia_semana)
+        unidad = UnidadFlotilla.objects.get(organizacion=org, numero_economico="D01")
+        creados = 0
+        for i, (total, socio, towz, api, op) in enumerate(VIAJES_SEMANA_PASADA, start=1):
+            dia = inicio + timedelta(days=i)
+            _, nuevo = Orden.objects.get_or_create(
+                folio_global=f"TWD-{inicio:%y%m%d}-{i:05d}",
+                defaults=dict(
+                    cliente=cliente, operador=operador, unidad=unidad, organizacion_socio=org, tipo_unidad_id="A", estatus=EstatusOrden.COMPLETADA,
+                    origen_direccion="Macroplaza, Monterrey", origen_lat=D("25.6700"), origen_lng=D("-100.3090"),
+                    destino_direccion="Parque Fundidora, Monterrey", destino_lat=D("25.6780"), destino_lng=D("-100.2840"),
+                    distancia_estimada_km=D("5.5"), subtotal_base=total, total_final=total, metodo_pago="conekta_tarjeta",
+                    estatus_pago="capturado", monto_capturado=total, payout_socio_monto=socio, payout_towz_monto=towz,
+                    payout_api_monto=api, payout_operador_monto=op, payout_estatus="pendiente",
+                    ts_fin=timezone.make_aware(datetime.combine(dia, time(12, 0)))))
+            creados += int(nuevo)
+        return creados

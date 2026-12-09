@@ -251,3 +251,17 @@ class LiquidacionYEstadosTests(TestCase):
             self.assertEqual(c.post("/api/central/cuentas-efectivo/liquidar/", {"organizacion": str(self.org.pk), "monto": "1"}, format="json").status_code, 403, rol)
         for rol in (RolUsuario.CLIENTE, RolUsuario.OPERADOR, RolUsuario.SERVICIO_CLIENTE):
             self.assertEqual(api(usuario(f"v{rol}@x.com", rol)).get("/api/pagos-socios/").status_code, 403, rol)
+
+
+class SemillaDemoTests(TestCase):
+    ENV = {"DEMO_SEED": "true", "DEMO_PASSWORD": "tres-palabras-largas-7!"}
+
+    def test_demo_seed_leaves_a_week_of_card_trips_ready_to_pay_out(self):
+        from io import StringIO
+        from unittest import mock
+        with mock.patch.dict("os.environ", self.ENV):
+            call_command("seed_demo", stdout=StringIO())
+            call_command("seed_demo", stdout=StringIO())  # running again adds nothing
+        self.assertEqual(Orden.objects.count(), 3)
+        r = payouts.generar(timezone.localdate(), simular=True).organizaciones[0]
+        self.assertEqual((r.resultado, r.ordenes, r.bruto), ("simulado", 3, D("2700.00")))
