@@ -48,3 +48,5 @@ Conekta rejects free-text or unknown `reason` values with HTTP 422 (`requested_b
 Confirmed on staging (2026-12-08, second run): preauthorize, capture of less than the hold, refund of $1 with `reason=requested_by_client`, and release all succeeded (`todo_ok: true`). Still open: the exact read-back states after refund and release, and the webhook payload.
 
 Webhook confirmed on staging (2026-12-08): Conekta delivers `webhook_ping` (no order id) when the webhook is saved; stored as `ping`. Order event shape still to be seen on a real order.
+
+Webhook order events confirmed on staging (9 Dec 2026): a real card trip produced `order.pre_authorized` (at the request) and `order.paid` (at completion) in Central's Conekta events list.
