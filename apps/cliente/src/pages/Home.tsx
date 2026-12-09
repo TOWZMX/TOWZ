@@ -1572,7 +1572,9 @@ function Done({ quote, folio, rating, setRating, onRestart, onCalificar, mostrar
         <h2 className="text-white font-bold text-2xl mb-2">Servicio Completado</h2>
         <p className="text-neutral-400 text-sm mb-2">Folio <span className="text-orange-500 font-mono font-semibold">{folio || "—"}</span></p>
         <p className="text-white font-bold text-lg">Total cobrado: ${peso(quote.total)} MXN</p>
-        <p className="text-neutral-500 text-xs mb-8 leading-snug max-w-[260px]">Recibo y documentación del servicio (PDF con orden de servicio y fotografías) enviados a tu correo electrónico</p>
+        {/* Oculto por ahora: el envío del recibo en PDF por correo no está construido y falta confirmarlo con la gerencia.
+            Texto original: "Recibo y documentación del servicio (PDF con orden de servicio y fotografías) enviados a tu correo electrónico" */}
+        <div className="mb-8" />
 
         <div className="flex gap-3 mb-3">
           {[1, 2, 3, 4, 5].map(n => (

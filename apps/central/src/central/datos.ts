@@ -434,3 +434,5 @@ export function kmEntre(a: { lat: number; lng: number }, b: { lat: number; lng: 
   return 2 * R * Math.asin(Math.sqrt(s));
 }
 export const mxn = (n: number) => n.toLocaleString("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 });
+/** Con centavos: para el reparto de una orden, donde redondear cada parte a pesos hace que la suma no cuadre. */
+export const mxnExacto = (n: number) => n.toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 2, maximumFractionDigits: 2 });

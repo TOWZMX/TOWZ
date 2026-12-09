@@ -3,7 +3,7 @@
    Los importes vienen del servidor; aquí no se calcula nada. */
 import { useState } from "react";
 import { X, Copy, Check } from "lucide-react";
-import { mxn, NOMBRE_ESTATUS, type Orden } from "./datos";
+import { mxnExacto as mxn, NOMBRE_ESTATUS, type Orden } from "./datos";
 
 const METODO: Record<string, string> = { efectivo: "Efectivo", tarjeta: "Tarjeta", credito: "Crédito de organización", paypal: "PayPal" };
 const PAGO: Record<string, string> = {
