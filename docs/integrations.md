@@ -129,3 +129,10 @@ Needs from the user or manager:
    - **DMARC** (recommended): TXT on `_dmarc.towz.mx`, start with `v=DMARC1; p=none; rua=mailto:<an address you read>`.
 4. The addresses the docs name: `confirma@` (account emails) and `facturacion@` (invoices; not used by the code until invoicing emails exist). They can be aliases; they only need to exist if people will reply.
 5. Set the variables above on the backend, redeploy, then use "Olvidé mi contraseña" on a real address to test.
+
+### Facturapi sandbox result (9 Dec 2026)
+
+Run on staging with an `sk_test_` key and the SAT's public test taxpayer (EKU9003173C9, postal code 42501, regime 601) for the completed order TWZ-261209-00002:
+- The invoice was stamped in test mode: status `timbrada`, a UUID, `es_prueba: true`, method `PUE`, payment form `01` (cash). The PDF (97 KB, `application/pdf`) and the XML (4.5 KB, `application/xml`) downloaded through our endpoint.
+- **First attempt failed** with `customer.email` invalid: the demo client's address ends in `.towz`. The connector no longer sends the customer's email at all (no invoice emails exist yet). The failed attempt stayed as an `error` row and the retry worked, as designed.
+- Not yet tried against the sandbox: cancellation (motives 02, 01 and 04), a card or credit order (`PUE`/`04`, `PPD`/`99`), and a 202 pending stamp.
