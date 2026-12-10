@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { api, ApiError, tokens, EVENTO_SESION_EXPIRADA, hayApi } from "../services/api";
-import type { OrdenApi, TarjetaGuardada } from "../services/api";
+import type { OrdenApi, TarjetaGuardada, ViajeHistorialApi } from "../services/api";
 import { MapPin, Navigation, Clock, Share2, Star, ChevronLeft, ChevronRight, Truck, CheckCircle2, Crosshair, Search, FileText, Radar, Loader2, Car, Tractor, TrainFront, BadgeCheck, CreditCard, Banknote, Pencil, History, AlertTriangle, X, ClipboardList, Camera, PenLine, UserRound, Mail, Lock, Eye, EyeOff, Building2, Landmark, ShieldCheck, Route as IconoRuta } from "lucide-react";
 import MapView from "../components/MapView";
 import type { LatLng } from "../components/MapView";
@@ -1920,6 +1920,14 @@ function PerfilUsuario({ rfc, onGuardarRfc, cuenta, onActualizarCuenta, foto, on
   // Historial de Viajes: ventana flotante que REEMPLAZA al perfil (su propio
   // botón Listo regresa al perfil; el Listo del perfil regresa a la app)
   const [viendoHistorial, setViendoHistorial] = useState(false);
+  const [viajes, setViajes] = useState<ViajeHistorialApi[] | null>(null);   // null = cargando
+  useEffect(() => {
+    if (!viendoHistorial || !hayApi) return;
+    let vivo = true;
+    api.historial().then(l => { if (vivo) setViajes(l.filter(o => o.estatus === "completada" || o.estatus === "cancelada").sort((a, b) => b.ts_solicitud.localeCompare(a.ts_solicitud))); })
+      .catch(() => { if (vivo) setViajes([]); });
+    return () => { vivo = false; };
+  }, [viendoHistorial]);
   const [conectandoRed, setConectandoRed] = useState<"google" | "apple" | "facebook" | null>(null);
   const [conectandoPaypal, setConectandoPaypal] = useState(false);   // ventana web de PayPal
   const [agregandoTarjeta, setAgregandoTarjeta] = useState(false);   // ventana de tarjeta
@@ -2003,20 +2011,28 @@ function PerfilUsuario({ rfc, onGuardarRfc, cuenta, onActualizarCuenta, foto, on
           <div className="text-white font-bold text-lg">Historial de Viajes</div>
         </div>
         <div className="space-y-3 mt-4">
-          {(
+          {viajes === null && hayApi && <p className="text-neutral-500 text-xs text-center py-4">Cargando…</p>}
+          {(viajes ?? []).length === 0 && viajes !== null && (
             <p className="text-neutral-500 text-xs text-center py-4">Aún no tienes ningún viaje.</p>
           )}
-          {([] as { fecha: string; conductor: string; km: number; costo: number }[]).map((v, i) => (
-            <div key={i} className="bg-neutral-800/60 border border-orange-900/40 rounded-2xl p-3.5 flex items-center gap-3 text-left">
-              <div className="w-9 h-9 rounded-xl bg-orange-500/15 flex items-center justify-center shrink-0">
-                <Truck className="w-4 h-4 text-orange-500" />
+          {(viajes ?? []).map(v => {
+            const cancelado = v.estatus === "cancelada";
+            const fecha = new Date(v.ts_fin ?? v.ts_solicitud).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
+            const km = v.distancia_estimada_km != null ? Number(v.distancia_estimada_km) : null;
+            const monto = cancelado ? Number(v.cancelacion_cargo ?? 0) : Number(v.total_final);
+            return (
+              <div key={v.id} className="bg-neutral-800/60 border border-orange-900/40 rounded-2xl p-3.5 flex items-center gap-3 text-left">
+                <div className="w-9 h-9 rounded-xl bg-orange-500/15 flex items-center justify-center shrink-0">
+                  <Truck className="w-4 h-4 text-orange-500" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-white text-xs font-semibold">{fecha}{v.operador_info ? ` · ${v.operador_info.nombre_pila}` : ""}{cancelado ? " · Cancelado" : ""}</div>
+                  <div className="text-neutral-400 text-[10px] mt-0.5 truncate">{v.origen_direccion} → {v.destino_direccion}</div>
+                  <div className="text-neutral-500 text-[10px] mt-0.5">{v.folio_global ?? ""}{km != null && !Number.isNaN(km) ? ` · ${km.toFixed(1)} km` : ""} · ${monto.toLocaleString("es-MX", { minimumFractionDigits: 2 })} MXN{v.calificacion_estrellas ? ` · ${"★".repeat(v.calificacion_estrellas)}` : ""}</div>
+                </div>
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-white text-xs font-semibold">{v.fecha} · {v.conductor}</div>
-                <div className="text-neutral-500 text-[10px] mt-0.5">{v.km} km · ${v.costo.toLocaleString()} MXN</div>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
         {/* Listo del historial: cierra esta ventana y REGRESA AL PERFIL (todo queda como estaba) */}
         <button onClick={() => setViendoHistorial(false)} className={`${BTN} mt-6 bg-orange-500 text-neutral-950 shadow-lg shadow-orange-500/25`}>Listo</button>

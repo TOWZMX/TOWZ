@@ -101,6 +101,12 @@ export type UsuarioApi = {
 /* Tarjeta guardada: solo marca, últimos 4 dígitos y vencimiento. El número nunca llega a nuestro servidor. */
 export type TarjetaGuardada = { id: number; marca: string; ultimos4: string; exp_mes: number | null; exp_anio: number | null };
 
+/** Un viaje del historial del cliente (las órdenes propias, ya terminadas o canceladas) */
+export type ViajeHistorialApi = {
+  id: string; folio_global: string | null; estatus: string; total_final: string; metodo_pago: string; cancelacion_cargo: string | null;
+  origen_direccion: string; destino_direccion: string; distancia_estimada_km: string | number | null;
+  ts_solicitud: string; ts_fin: string | null; calificacion_estrellas: number | null; operador_info: { nombre_pila: string } | null;
+};
 export type OrdenApi = {
   id: string; folio_global: string | null; estatus: string; tipo_unidad: string; total_final: string; metodo_pago: string;
   estatus_pago: string; share_token: string; origen_lat: string; origen_lng: string;
@@ -141,6 +147,7 @@ export const api = {
   guardarTarjeta: (token: string) => peticion<TarjetaGuardada>("/pagos/tarjetas/", { cuerpo: { token } }),
   borrarTarjeta: (id: number) => peticion<null>(`/pagos/tarjetas/${id}/`, { metodo: "DELETE" }),
   orden: (id: string) => peticion<OrdenApi>(`/ordenes/${id}/`),
+  historial: () => peticion<ViajeHistorialApi[]>("/ordenes/"),
   cancelar: (id: string, razon: string) => peticion<OrdenApi>(`/ordenes/${id}/cancelar/`, { cuerpo: { razon } }),
   calificar: (id: string, estrellas: number, comentario = "") =>
     peticion(`/ordenes/${id}/calificar/`, { cuerpo: { estrellas, comentario } }),
