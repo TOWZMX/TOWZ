@@ -52,7 +52,8 @@ export default function DetalleOrden({ orden, onCerrar }: { orden: Orden; onCerr
           <div className="bg-neutral-950/60 border border-neutral-800 rounded-2xl px-4 py-2">
             {fila("Total al cliente", mxn(orden.total), true)}
             {d && fila("Método de pago", METODO[d.metodoPago] ?? d.metodoPago)}
-            {d && fila("Estado del cobro", d.metodoPago === "efectivo" && d.estatusPago === "sin_pago" ? "Efectivo: lo cobra el socio" : (PAGO[d.estatusPago] ?? d.estatusPago))}
+            {d && fila("Estado del cobro", d.metodoPago === "efectivo" && d.estatusPago === "sin_pago" ? "Efectivo: lo cobra el socio"
+              : ["credito", "credito_ppd"].includes(d.metodoPago) ? "Se cobra a la organización (ver abajo)" : (PAGO[d.estatusPago] ?? d.estatusPago))}
             {d && d.cancelacionCargo > 0 && fila("Cargo por cancelación", mxn(d.cancelacionCargo))}
           </div>
           {d && (

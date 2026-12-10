@@ -68,7 +68,7 @@ export default function PagosCreditoOrden({ ordenId }: { ordenId: string }) {
                 <span className="text-neutral-100 font-bold">{mxn(Number(p.monto))}</span>
               </div>
             ))}
-            {datos.pagada && <p className="text-neutral-500 text-[11px] leading-snug">La parte del socio entra al pago semanal de la semana en que se registró el último pago.</p>}
+            {datos.pagada && <p className="text-neutral-500 text-[11px] leading-snug">La parte del socio entra al pago semanal de la semana de la fecha de transferencia del último pago.</p>}
             {esAdmin && !datos.pagada && (
               <div className="space-y-2 border-t border-neutral-800/60 pt-3">
                 <div className="grid grid-cols-2 gap-2">
