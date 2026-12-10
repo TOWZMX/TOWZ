@@ -101,6 +101,10 @@ export type UsuarioApi = {
 /* Tarjeta guardada: solo marca, últimos 4 dígitos y vencimiento. El número nunca llega a nuestro servidor. */
 export type TarjetaGuardada = { id: number; marca: string; ultimos4: string; exp_mes: number | null; exp_anio: number | null };
 
+/** Factura (CFDI) de un viaje */
+export type FacturaViajeApi = { id: string; estatus: string; uuid_sat: string; rfc: string; razon_social: string; es_prueba: boolean; error: string };
+export type DatosFacturaApi = { rfc: string; razon_social: string; codigo_postal: string; regimen_fiscal: string; uso_cfdi: string };
+
 /** Un viaje del historial del cliente (las órdenes propias, ya terminadas o canceladas) */
 export type ViajeHistorialApi = {
   id: string; folio_global: string | null; estatus: string; total_final: string; metodo_pago: string; cancelacion_cargo: string | null;
@@ -148,6 +152,17 @@ export const api = {
   borrarTarjeta: (id: number) => peticion<null>(`/pagos/tarjetas/${id}/`, { metodo: "DELETE" }),
   orden: (id: string) => peticion<OrdenApi>(`/ordenes/${id}/`),
   historial: () => peticion<ViajeHistorialApi[]>("/ordenes/"),
+  facturasDeViaje: (id: string) => peticion<FacturaViajeApi[]>(`/ordenes/${id}/facturas/`),
+  pedirFactura: (id: string, d: DatosFacturaApi) => peticion<FacturaViajeApi>(`/ordenes/${id}/factura/`, { cuerpo: d }),
+  /** Descarga el PDF o el XML de una factura timbrada con la sesión del cliente */
+  async descargarFactura(id: string, tipo: "pdf" | "xml", nombre: string) {
+    const r = await fetch(`${BASE}/api/facturas/${id}/archivo/${tipo}/`, { headers: { Authorization: `Bearer ${tokens.access}` } });
+    if (!r.ok) throw new ApiError(r.status, "descarga_fallida");
+    const url = URL.createObjectURL(await r.blob());
+    const a = document.createElement("a");
+    a.href = url; a.download = `${nombre}.${tipo}`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
   cancelar: (id: string, razon: string) => peticion<OrdenApi>(`/ordenes/${id}/cancelar/`, { cuerpo: { razon } }),
   calificar: (id: string, estrellas: number, comentario = "") =>
     peticion(`/ordenes/${id}/calificar/`, { cuerpo: { estrellas, comentario } }),

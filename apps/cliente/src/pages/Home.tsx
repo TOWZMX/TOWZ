@@ -5,6 +5,7 @@ import { MapPin, Navigation, Clock, Share2, Star, ChevronLeft, ChevronRight, Tru
 import MapView from "../components/MapView";
 import type { LatLng } from "../components/MapView";
 import { validarRFC } from "../lib/rfc";
+import FacturaViaje from "../components/FacturaViaje";
 import { RAZONES_CANCELACION } from "../data/listasCentral";
 import ChatFlotante, { BotonChat } from "../components/ChatFlotante";
 import { leerConfigCentral, proveedorSocialActivo, metodoPagoActivo } from "../utils/central";
@@ -1921,6 +1922,7 @@ function PerfilUsuario({ rfc, onGuardarRfc, cuenta, onActualizarCuenta, foto, on
   // botón Listo regresa al perfil; el Listo del perfil regresa a la app)
   const [viendoHistorial, setViendoHistorial] = useState(false);
   const [viajes, setViajes] = useState<ViajeHistorialApi[] | null>(null);   // null = cargando
+  const [facturando, setFacturando] = useState<ViajeHistorialApi | null>(null);
   useEffect(() => {
     if (!viendoHistorial || !hayApi) return;
     let vivo = true;
@@ -2030,10 +2032,12 @@ function PerfilUsuario({ rfc, onGuardarRfc, cuenta, onActualizarCuenta, foto, on
                   <div className="text-neutral-400 text-[10px] mt-0.5 truncate">{v.origen_direccion} → {v.destino_direccion}</div>
                   <div className="text-neutral-500 text-[10px] mt-0.5">{v.folio_global ?? ""}{km != null && !Number.isNaN(km) ? ` · ${km.toFixed(1)} km` : ""} · ${monto.toLocaleString("es-MX", { minimumFractionDigits: 2 })} MXN{v.calificacion_estrellas ? ` · ${"★".repeat(v.calificacion_estrellas)}` : ""}</div>
                 </div>
+                {!cancelado && <button className="text-orange-400 text-[11px] font-semibold shrink-0 px-2 h-8" onClick={() => setFacturando(v)}>Factura</button>}
               </div>
             );
           })}
         </div>
+        {facturando && <FacturaViaje ordenId={facturando.id} folio={facturando.folio_global ?? ""} rfcInicial={rfcInput || (cuenta.rfc ?? "")} nombreInicial={nombreEdit} onCerrar={() => setFacturando(null)} />}
         {/* Listo del historial: cierra esta ventana y REGRESA AL PERFIL (todo queda como estaba) */}
         <button onClick={() => setViendoHistorial(false)} className={`${BTN} mt-6 bg-orange-500 text-neutral-950 shadow-lg shadow-orange-500/25`}>Listo</button>
       </div>
