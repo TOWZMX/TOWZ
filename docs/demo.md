@@ -36,24 +36,35 @@ The viewer orders are credit trips, so they never enter the weekly payout (card 
 
 The demo unit D01 has its insurance policy expiring in 10 days (refreshed every time the seed runs): Central's Documentos tab shows one "por vencer" row, Drive shows the amber warning, and the unit can still go available. To see the block instead, set an earlier date in Django admin (Flotilla → Unidades). `reset_demo` deletes the viewer orders along with the rest and reloads them; organizations and accounts stay.
 
-## The story (about 5 minutes)
+## Before recording (10 Dec 2026 update)
 
-1. Cliente: log in, pick the destination, see the price, request.
-2. Drive (phone or a second window): driver is "Disponible", the offer appears with the driver's pay, accept.
-3. Cliente shows the unit approaching with the folio.
-4. Drive: arrive, maneuver form, 5 photos, signature, start trip, arrive, lower the vehicle, conclude.
-5. Cliente: rate the service.
-6. Central: Órdenes shows the trip with the split; Efectivo shows what the owner owes TOWZ.
-7. Central: "Orden por teléfono" for a caller without an account; open the tracking link in another window.
+1. **Reset the data** so the story starts clean: on the backend service set `DEMO_RESET=true` (with `DEMO_SEED=true` and `DEMO_PASSWORD`), let it redeploy, check the deploy log says the demo is loaded, then **delete `DEMO_RESET`** so the next restart does not wipe again.
+2. Backend variable `CFDI_PROVEEDOR=falso` (or `facturapi` with the test key) if you will show invoicing. Test mode only.
+3. Drive service has `VITE_DEMO_GPS=true`. Log in once per app in the same browser: Cliente (`cliente@demo.towz`), Drive (`operador@demo.towz`), Central (`admin@demo.towz` or the superuser; Central keeps one login per browser).
+4. Open each app once before the take so its first load is warm.
+
+## The story (about 8 minutes)
+
+1. **Cliente**: pick the destination, show the price (cash $990 or card $900), request.
+2. **Drive**: the offer appears with the driver's pay. Accept. The amber document warning is the unit's policy expiring in 10 days; the unit can still work.
+3. **Cliente**: the unit approaching with the folio.
+4. **Drive**: arrive, maneuver form (vehicle catalog lists), 5 photos, signature, start trip, arrive, lower the vehicle, conclude. Move the truck with `towzDemoGps` (see below).
+5. **Cliente**: rate the service.
+6. **Central, Órdenes**: the trip with the 75/23/2 split; the invoice section (stamp a test invoice, download PDF/XML); **Efectivo**: what the owner owes TOWZ.
+7. **Central, Pagos**: Calcular semana, Crear pagos, Marcar como pagado: the owner's weekly payout netted against the cash debt.
+8. **Central, Orden por teléfono**: a caller without an account; open the tracking link in another window.
+9. **Central, Documentos**: the expiring policy; **Panel de Control**: the pricing and festive-day tabs, Facturas Globales, Portal.
+10. **Viewer portal** (log in as `gobierno@demo.towz` in another browser): the three credit orders and a dossier with the official-folio prompt (`OFICIO-DEMO-001`).
+11. Optional: **Drive as fleet owner** (`socio@demo.towz`): the document banner.
 
 ## Known limits of this build
 
-- Cash only in Cliente (cards need the Conekta.js form; not wired).
 - No chat between client and driver.
-- Routes are straight-line distance + 25% when the public routing service is not reachable.
-- Drive's driver location comes from the device GPS: on a laptop, use the browser's location override to move the unit.
-- Weekly payouts, push notifications, invoicing, viewer portals and the Central control panel are not connected.
-- Central's Agenda and Panel de Control still run on browser storage.
+- Drive's driver location comes from the device GPS: use `towzDemoGps` on a laptop.
+- Nothing is sent by email or to real phones (no email provider or Firebase yet).
+- Invoices are test invoices without fiscal value.
+- Saved cards were built but have not been tried against Conekta's test mode yet.
+- Google and Facebook sign-in, Google Maps and automated SPEI payouts are not available.
 
 ## Moving the truck without a real GPS (demo only)
 
@@ -75,11 +86,6 @@ Verified on staging on 9 Dec 2026 with a full trip: request, offer ($297 driver 
 5 photos and signature stored in the private bucket, trip, descent, completion, 5-star rating; Central shows
 the order with its split ($742.50 owner, $227.70 TOWZ, $19.80 API reserve of $990.00) and the cash account
 ($247.50 owed to TOWZ). The photos in that run came from a synthetic test camera, not a real one.
-
-## Known wording and display issues (fix before recording)
-
-- Cliente's completion screen says a PDF receipt was emailed. No email is sent yet.
-- Central's order detail rounds each share to whole pesos, so the lines appear to add to $991.
 
 ## Card trip (verified on staging, 9 Dec 2026)
 
