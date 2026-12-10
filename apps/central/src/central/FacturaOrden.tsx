@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FileText, Download, Loader2 } from "lucide-react";
 import { ApiError, apiCentral, type FacturaApi } from "../services/api";
 import { leerSesion } from "./datos";
+import ComplementosPago from "./ComplementosPago";
 
 const ESTATUS: Record<string, { txt: string; cls: string }> = {
   timbrada: { txt: "Timbrada", cls: "bg-green-500/20 text-green-300 border-green-500/40" },
@@ -126,6 +127,7 @@ export default function FacturaOrden({ ordenId }: { ordenId: string }) {
                   )}
                 </div>
               )}
+              {x.estatus === "timbrada" && x.metodo_sat === "PPD" && !x.es_global && <ComplementosPago facturaId={x.id} esAdmin={esAdmin} />}
               {cancelando?.id === x.id && (
                 <div className="space-y-2 bg-red-500/10 border border-red-500/30 rounded-xl p-3">
                   <p className="text-red-200 text-xs">Se cancela ante el SAT. No se puede deshacer; si hace falta, se emite otra factura.</p>

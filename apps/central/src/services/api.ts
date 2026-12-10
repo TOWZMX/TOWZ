@@ -182,9 +182,19 @@ export type PortalExpedienteApi = PortalOrdenApi & {
 export type FacturaApi = {
   id: string; orden: string; estatus: "pendiente" | "timbrada" | "cancelando" | "cancelada" | "error"; uuid_sat: string; rfc: string; razon_social: string;
   metodo_sat: string; forma_pago_sat: string; mes_fiscal: string; es_prueba: boolean; error: string; creado_en: string;
+  es_global?: boolean; emisor_rfc?: string; rep_uuid_sat?: string;
 };
 export type PagoCreditoApi = { id: string; monto: string; fecha_pago: string; referencia: string; creado_en: string };
 export type PagosCreditoApi = { total: string; pagado: string; saldo: string; pagada: boolean; pagada_en: string | null; pagos: PagoCreditoApi[] };
+export type ComplementoApi = {
+  id: string; factura: string; estatus: "pendiente" | "timbrada" | "cancelando" | "cancelada" | "error"; uuid_sat: string; monto: string; fecha_pago: string;
+  forma_pago_sat: string; referencia: string; parcialidad: number; saldo_anterior: string; es_prueba: boolean; error: string; creado_en: string;
+};
+export type PagosFacturaApi = { factura: FacturaApi; aplica: boolean; total?: string; pagado?: string; saldo?: string; complementos: ComplementoApi[] };
+export type GrupoGlobalApi = { forma_pago: string; ordenes: number; total: string; resultado: string; factura: string; error: string };
+export type ResultadoGlobalApi = { mes: string; simulacion: boolean; en_revision_por_reembolso: number; fuera_de_plazo: boolean; grupos: GrupoGlobalApi[] };
+export type FacturaGlobalApi = FacturaApi & { ordenes: number };
+export type OrganizacionPortalApi = { id: string; nombre: string; tipo: string; dominios_correo: string[]; municipio_jurisdiccion: string; requiere_folio_oficio: boolean; activo: boolean };
 export type SolicitudFacturaApi = { rfc?: string; razon_social: string; codigo_postal: string; regimen_fiscal: string; uso_cfdi: string };
 
 export type FiscalApi = { clave_prod_serv: string; clave_unidad: string; precio_incluye_iva: boolean };
@@ -265,6 +275,16 @@ export const apiCentral = {
     peticion<PortalExpedienteApi>(`/portal/ordenes/${id}/${folioOficio ? `?folio_oficio=${encodeURIComponent(folioOficio)}` : ""}`),
   portalCsv: (q: URLSearchParams) => descargarBlob(`/portal/ordenes/exportar/?${q.toString()}`),
   facturas: (orden: string) => peticion<FacturaApi[]>(`/ordenes/${orden}/facturas/`),
+  pagosFactura: (factura: string) => peticion<PagosFacturaApi>(`/facturas/${factura}/pagos/`),
+  registrarPagoFactura: (factura: string, d: { monto: string; fecha_pago: string; forma_pago: string; referencia: string }) =>
+    peticion<ComplementoApi>(`/facturas/${factura}/pagos/`, { cuerpo: d }),
+  archivoComplemento: (id: string, tipo: "pdf" | "xml") => descargarBlob(`/complementos/${id}/archivo/${tipo}/`),
+  cancelarComplemento: (id: string) => peticion<ComplementoApi>(`/complementos/${id}/cancelar/`, { cuerpo: {} }),
+  facturasGlobales: (mes: string) => peticion<FacturaGlobalApi[]>(`/central/facturas-globales/?mes=${encodeURIComponent(mes)}`),
+  generarFacturaGlobal: (mes: string, simular: boolean) => peticion<ResultadoGlobalApi>("/central/facturas-globales/", { cuerpo: { mes, simular } }),
+  organizacionesPortal: () => peticion<OrganizacionPortalApi[]>("/central/organizaciones/"),
+  dominiosOrganizacion: (id: string, dominios_correo: string[]) =>
+    peticion<OrganizacionPortalApi>(`/central/organizaciones/${id}/`, { metodo: "PATCH", cuerpo: { dominios_correo } }),
   pagosCredito: (orden: string) => peticion<PagosCreditoApi>(`/ordenes/${orden}/pagos-credito/`),
   registrarPagoCredito: (orden: string, d: { monto: string; fecha_pago: string; referencia: string }) =>
     peticion<PagoCreditoApi & Omit<PagosCreditoApi, "pagos">>(`/ordenes/${orden}/pagos-credito/`, { cuerpo: d }),
