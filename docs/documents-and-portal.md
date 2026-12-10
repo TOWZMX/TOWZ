@@ -60,3 +60,11 @@ For `viewer_gobierno` and `viewer_empresa` with `acceso_portal_viewer` on and an
 - Central and Drive screens for these endpoints.
 - A viewer account creation flow beyond the Directory (a viewer needs `acceso_portal_viewer` and an organization set in Central).
 - Email or push reminders before a document expires.
+
+
+## 9 Dec answers applied (viewer rules and the suggestion box)
+
+- **Company viewers (`viewer_empresa`).** They see an order only if it belongs to the viewer's organization **and** the client's email ends with one of the organization's authorized `dominios_correo`. Both conditions are required. With no valid domain configured the portal is empty. Edit the domains in Django admin (Organizaciones, field `dominios_correo`, for example `["@empresa.com"]`). There is no Central screen for it yet.
+- **No money for viewers.** Neither viewer type sees the total, the payment method, the cancellation charge or the "importe concluido" summary, in the API, the CSV or the Central screens. `resumen` only carries `servicios_concluidos`. Billing questions go to `factura@towz.mx` (text on the portal screen).
+- **Government folio.** Unchanged and verified by tests: where `requiere_folio_oficio` is on, a dossier or an export without `folio_oficio` answers 400 `folio_oficio_requerido`, and every lookup is written to the audit log with the folio given.
+- **Buzón de sugerencias.** `POST /api/sugerencias/` `{texto}` (any signed-in user, max 2000 characters, 5 per hour per user) is called from Cliente's profile. `GET /api/sugerencias/?leida=false` and `POST /api/sugerencias/:id/leida/` are superuser-only; marking as read is written to the audit log. Central shows it in Panel de control, Buzón de sugerencias, when the server is connected. The text is stored for life with the sender.

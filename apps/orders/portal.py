@@ -3,14 +3,16 @@
 Row-level security (docs/business-rules.md section 6):
 - `viewer_gobierno`: orders of any government or authority organization with the same `municipio_jurisdiccion` as the
   viewer's own organization. Where the organization requires a `folio_oficio`, opening a dossier or exporting needs it.
-- `viewer_empresa`: orders placed by the viewer's organization, or by clients whose email ends with one of its `dominios_correo`.
-Every lookup is written to the audit log. Money: the total only. Payout splits, card references and phone numbers never appear.
+- `viewer_empresa`: orders of the viewer's organization AND placed by clients whose email ends with one of its authorized
+  `dominios_correo`. With no valid domain configured the portal is empty (fail closed).
+Every lookup is written to the audit log. Money: viewers never see the total, the payment method, the cancellation charge or any
+payout split (9 Dec answers). Card references and phone numbers never appear either.
 """
 import csv
 import re
 from datetime import datetime, time
 
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -48,12 +50,14 @@ def ordenes_del_portal(usuario):
             return qs.none()
         return qs.filter(organizacion_cliente__municipio_jurisdiccion__iexact=municipio,
                          organizacion_cliente__tipo_entidad__in=[TipoEntidad.GOBIERNO, TipoEntidad.AUTORIDAD])
-    cond = Q(organizacion_cliente=org)
+    cond = Q()
     for d in org.dominios_correo or []:
         d = str(d).strip().lower()
         if DOMINIO_OK.fullmatch(d):  # a loose entry such as "@" or ".com" must never match everyone
             cond |= Q(cliente__correo__iendswith=d)
-    return qs.filter(cond)
+    if not cond:
+        return qs.none()
+    return qs.filter(Q(organizacion_cliente=org) & cond)
 
 
 def _filtrar(qs, params):
@@ -85,8 +89,7 @@ def _resumen_orden(o):
         "categoria_servicio": o.categoria_servicio, "tipo_unidad": o.tipo_unidad_id,
         "ts_solicitud": o.ts_solicitud, "ts_fin": o.ts_fin,
         "origen_direccion": o.origen_direccion, "destino_direccion": o.destino_direccion,
-        "distancia_km": _m(o.distancia_estimada_km), "metodo_pago": o.metodo_pago,
-        "total_final": _m(o.total_final), "cancelacion_cargo": _m(o.cancelacion_cargo),
+        "distancia_km": _m(o.distancia_estimada_km),
         "unidad_placas": o.unidad.placas if o.unidad_id else None,
         "placas_vehiculo": ev.placas_vehiculo if ev else None,
         "organizacion_cliente": o.organizacion_cliente.nombre_comercial if o.organizacion_cliente_id else None,
@@ -146,13 +149,12 @@ class PortalOrdenesView(APIView):
             desde = max(int(request.query_params.get("desplazamiento", 0)), 0)
         except ValueError:
             return Response({"codigo": "parametro_invalido"}, status=400)
-        cerradas = qs.filter(estatus__in=[EstatusOrden.COMPLETADA, EstatusOrden.LIQUIDADA])
-        agg = cerradas.aggregate(n=Count("pk"), total=Sum("total_final"))
+        agg = qs.filter(estatus__in=[EstatusOrden.COMPLETADA, EstatusOrden.LIQUIDADA]).aggregate(n=Count("pk"))
         total = qs.count()
         filas = [_resumen_orden(o) for o in qs.select_related("evidencia")[desde:desde + limite]]
         registrar(request.user, "central", "portal_listado", total=total, filtros={k: v for k, v in request.query_params.items() if k != "limite"})
         return Response({"total": total, "limite": limite, "desplazamiento": desde,
-                         "resumen": {"servicios_concluidos": agg["n"], "importe_concluido": _m(agg["total"] or 0)}, "resultados": filas})
+                         "resumen": {"servicios_concluidos": agg["n"]}, "resultados": filas})
 
 
 class PortalExpedienteView(APIView):
@@ -195,7 +197,7 @@ class PortalExportarView(APIView):
         r.write("﻿")  # byte-order mark so Excel reads the accents
         w = csv.writer(r)
         cols = ["folio", "folio_oficio", "fecha_solicitud", "fecha_fin", "estatus", "categoria", "tipo_unidad", "origen", "destino",
-                "distancia_km", "metodo_pago", "total", "cargo_cancelacion", "placas_grua", "placas_vehiculo", "organizacion"]
+                "distancia_km", "placas_grua", "placas_vehiculo", "organizacion"]
         w.writerow(cols)
         n = 0
         for o in qs:
@@ -203,8 +205,8 @@ class PortalExportarView(APIView):
             w.writerow([_celda(x) for x in (
                 d["folio"], d["folio_oficio"], timezone.localtime(d["ts_solicitud"]).strftime("%Y-%m-%d %H:%M"),
                 timezone.localtime(d["ts_fin"]).strftime("%Y-%m-%d %H:%M") if d["ts_fin"] else "", d["estatus"], d["categoria_servicio"],
-                d["tipo_unidad"], d["origen_direccion"], d["destino_direccion"], d["distancia_km"], d["metodo_pago"], d["total_final"],
-                d["cancelacion_cargo"], d["unidad_placas"], d["placas_vehiculo"], d["organizacion_cliente"])])
+                d["tipo_unidad"], d["origen_direccion"], d["destino_direccion"], d["distancia_km"],
+                d["unidad_placas"], d["placas_vehiculo"], d["organizacion_cliente"])])
             n += 1
         registrar(request.user, "central", "portal_exportacion", filas=n, folio_oficio=folio_oficio,
                   filtros={k: v for k, v in request.query_params.items()})

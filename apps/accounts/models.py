@@ -54,6 +54,8 @@ class Organizacion(UUIDModel):
     # Fleet only. Overrides the global cash credit limit when set.
     limite_credito_efectivo = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     efectivo_suspendido = models.BooleanField(default=False)
+    # An admin switched cash off by hand. Paying the balance down never lifts it: only an admin does.
+    bloqueo_manual = models.BooleanField(default=False)
     activo = models.BooleanField(default=True)
 
     class Meta:
@@ -196,3 +198,20 @@ class SocialIdentity(UUIDModel):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["proveedor", "subject"], name="identidad_social_unica")]
+
+
+class Sugerencia(UUIDModel):
+    """Buzón de sugerencias. Written from Cliente's profile, read only by superusers in Central's Panel."""
+
+    usuario = models.ForeignKey(Usuario, on_delete=models.PROTECT, related_name="sugerencias")
+    texto = models.TextField(max_length=2000)
+    leida = models.BooleanField(default=False)
+    leida_por = models.ForeignKey(Usuario, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    leida_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-creado_en"]
+        verbose_name_plural = "sugerencias"
+
+    def __str__(self):
+        return f"{self.usuario_id} {self.texto[:40]}"

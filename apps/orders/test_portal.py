@@ -29,9 +29,10 @@ class PortalTests(TestCase):
         self.o_mty = self.orden(self.mty, folio_oficio="OF-1")
         self.o_transito = self.orden(self.transito)
         self.o_gdl = self.orden(self.gdl)
-        self.o_qua = self.orden(self.qualitas, total="1500.00")
-        self.o_dom = self.orden(None, cliente_correo="asegurado@qualitas.com.mx", total="900.00")
-        self.o_otra = self.orden(self.otra)
+        self.o_qua = self.orden(self.qualitas, cliente_correo="asegurado@qualitas.com.mx", total="1500.00")
+        self.o_dom = self.orden(None, cliente_correo="asegurado2@qualitas.com.mx", total="900.00")  # right domain, not the org's order
+        self.o_qua_ajeno = self.orden(self.qualitas, cliente_correo="otro@gmail.com")  # the org's order, unauthorized domain
+        self.o_otra = self.orden(self.otra, cliente_correo="x@otra.com")
         self.o_particular = self.orden(None, cliente_correo="juan@gmail.com")
 
     def orden(self, org_cliente, folio_oficio="", cliente_correo=None, total="990.00"):
@@ -64,10 +65,16 @@ class PortalTests(TestCase):
         self.assertEqual(self.folios(r), {self.o_mty.folio_global, self.o_transito.folio_global})
         self.assertEqual(r.json()["total"], 2)
 
-    def test_company_sees_own_org_and_email_domain_only(self):
+    def test_company_needs_its_organization_and_an_authorized_email_domain(self):
         r = api(self.viewer_emp).get("/api/portal/ordenes/")
-        self.assertEqual(self.folios(r), {self.o_qua.folio_global, self.o_dom.folio_global})
-        self.assertEqual(r.json()["resumen"], {"servicios_concluidos": 2, "importe_concluido": "2400.00"})
+        self.assertEqual(self.folios(r), {self.o_qua.folio_global})
+        self.assertEqual(r.json()["resumen"], {"servicios_concluidos": 1})
+
+    def test_company_without_a_valid_domain_sees_nothing(self):
+        sin = org("Sin dominio", "empresa", dominios_correo=["@", ".com", ""])
+        self.orden(sin, cliente_correo="a@sindominio.com")
+        v = usuario("v@sindominio.com", RolUsuario.VIEWER_EMPRESA, organizacion=sin, acceso_portal_viewer=True)
+        self.assertEqual(api(v).get("/api/portal/ordenes/").json()["total"], 0)
 
     def test_loose_email_domains_never_match_everyone(self):
         v = usuario("v@otra.com", RolUsuario.VIEWER_EMPRESA, organizacion=self.otra, acceso_portal_viewer=True)
@@ -96,7 +103,9 @@ class PortalTests(TestCase):
         crudo = api(self.viewer_emp).get("/api/portal/ordenes/").content.decode() + api(self.viewer_emp).get(f"/api/portal/ordenes/{self.o_qua.pk}/").content.decode()
         for secreto in ("742.50", "227.70", "19.80", "297.00", "payout", "ord_secreto", "8112345678", "Pérez", "conekta"):
             self.assertNotIn(secreto, crudo)
-        self.assertIn("1500.00", crudo)
+        # Viewers never see money or the payment method (9 Dec answers).
+        for dinero in ("1500.00", "total_final", "metodo_pago", "credito_ppd", "cancelacion_cargo", "importe_concluido"):
+            self.assertNotIn(dinero, crudo)
 
     # ---- dossier ----
     def test_dossier_has_vehicle_photos_signature_and_timeline(self):
@@ -144,9 +153,9 @@ class PortalTests(TestCase):
         c = api(self.viewer_emp)
         self.assertEqual(self.folios(c.get(f"/api/portal/ordenes/?q={self.o_qua.folio_global}")), {self.o_qua.folio_global})
         self.assertEqual(c.get("/api/portal/ordenes/?estatus=cancelada").json()["total"], 0)
-        self.assertEqual(c.get("/api/portal/ordenes/?estatus=completada").json()["total"], 2)
+        self.assertEqual(c.get("/api/portal/ordenes/?estatus=completada").json()["total"], 1)
         self.assertEqual(c.get("/api/portal/ordenes/?desde=2999-01-01").json()["total"], 0)
-        self.assertEqual(c.get("/api/portal/ordenes/?limite=1").json()["total"], 2)
+        self.assertEqual(c.get("/api/portal/ordenes/?limite=1").json()["total"], 1)
         self.assertEqual(len(c.get("/api/portal/ordenes/?limite=1").json()["resultados"]), 1)
         self.assertEqual(c.get("/api/portal/ordenes/?limite=abc").status_code, 400)
 
@@ -163,9 +172,11 @@ class PortalTests(TestCase):
         self.assertIn("attachment", r["Content-Disposition"])
         filas = list(csv.reader(io.StringIO(r.content.decode("utf-8-sig"))))
         self.assertEqual(filas[0][0], "folio")
-        self.assertEqual({f[0] for f in filas[1:]}, {self.o_qua.folio_global, self.o_dom.folio_global})
+        self.assertEqual({f[0] for f in filas[1:]}, {self.o_qua.folio_global})
+        for oculta in ("metodo_pago", "total", "cargo_cancelacion"):
+            self.assertNotIn(oculta, filas[0])
         orig = next(f for f in filas[1:] if f[0] == self.o_qua.folio_global)[filas[0].index("origen")]
         self.assertTrue(orig.startswith("'="))
         crudo = r.content.decode()
         self.assertNotIn("742.50", crudo)
-        self.assertEqual(AuditoriaLog.objects.get(accion="portal_exportacion").detalle["filas"], 2)
+        self.assertEqual(AuditoriaLog.objects.get(accion="portal_exportacion").detalle["filas"], 1)

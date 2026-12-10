@@ -147,6 +147,7 @@ REST_FRAMEWORK = {
         "exportar": os.environ.get("THROTTLE_EXPORTAR", "10/min"),
         "webhook": os.environ.get("THROTTLE_WEBHOOK", "600/min"),
         "tarjetas": os.environ.get("THROTTLE_TARJETAS", "20/min"),
+        "sugerencias": os.environ.get("THROTTLE_SUGERENCIAS", "5/hour"),
         "login": os.environ.get("THROTTLE_LOGIN", "10/min"),
         "registro": os.environ.get("THROTTLE_REGISTRO", "5/min"),
         "correo": os.environ.get("THROTTLE_CORREO", "3/min"),
@@ -157,7 +158,7 @@ REST_FRAMEWORK = {
 
 if len(sys.argv) > 1 and sys.argv[1] == "test":
     # The suite makes thousands of calls from one address; rate limits have their own focused tests (accounts/tests.py).
-    for _k in ("anon", "user", "factura", "portal", "exportar", "webhook", "tarjetas"):
+    for _k in ("anon", "user", "factura", "portal", "exportar", "webhook", "tarjetas", "sugerencias"):
         REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"][_k] = "1000000/min"
 
 from datetime import timedelta  # noqa: E402

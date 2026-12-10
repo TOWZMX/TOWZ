@@ -20,3 +20,7 @@ class ThrottleWebhook(AnonRateThrottle):
 
 class ThrottleTarjetas(UserRateThrottle):
     scope = "tarjetas"
+
+
+class ThrottleSugerencias(UserRateThrottle):
+    scope = "sugerencias"

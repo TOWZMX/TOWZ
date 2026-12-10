@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import views
+from . import sugerencias, views
 
 router = DefaultRouter()
 router.register("usuarios", views.UsuarioViewSet, basename="usuario")
@@ -18,5 +18,7 @@ urlpatterns = [
     path("auth/cambiar-password/", views.CambiarPasswordView.as_view(), name="auth-cambiar-password"),
     path("auth/olvide-password/", views.OlvidePasswordView.as_view(), name="auth-olvide"),
     path("auth/restablecer-password/", views.RestablecerPasswordView.as_view(), name="auth-restablecer"),
+    path("sugerencias/", sugerencias.SugerenciasView.as_view(), name="sugerencias"),
+    path("sugerencias/<uuid:pk>/leida/", sugerencias.SugerenciaLeidaView.as_view(), name="sugerencia-leida"),
     path("", include(router.urls)),
 ]
