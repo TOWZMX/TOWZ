@@ -1,6 +1,7 @@
 """Invoice requests. The client of a finished order asks for its CFDI with their fiscal data; Central can do it for them."""
 from decimal import Decimal
 
+from django.conf import settings
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.db import transaction
@@ -21,7 +22,7 @@ from .models import EstatusTimbrado, FacturaCfdi, MetodoSat
 
 ACTIVAS = (EstatusTimbrado.PENDIENTE, EstatusTimbrado.TIMBRADA, EstatusTimbrado.CANCELANDO)
 EN_TRAMITE = (EstatusTimbrado.PENDIENTE, EstatusTimbrado.CANCELANDO)
-RFC_GENERICOS = ("XAXX010101000", "XEXX010101000")  # public in general / foreign: they need the monthly global invoice, which is not built
+RFC_GENERICOS = ("XAXX010101000", "XEXX010101000")  # public in general / foreign: covered by the monthly global invoice, never one by one
 STAFF = (RolUsuario.ADMIN, RolUsuario.SUPERUSUARIO)
 
 
@@ -49,11 +50,17 @@ def _puede(usuario, orden: Orden) -> bool:
     return bool(usuario.permiso_facturacion and usuario.organizacion_id and usuario.organizacion_id == orden.organizacion_cliente_id)
 
 
+def puede_factura(usuario, f: FacturaCfdi) -> bool:
+    """A global invoice has no single order or client: only staff see it."""
+    return usuario.rol in STAFF if f.orden_id is None else _puede(usuario, f.orden)
+
+
 def _json(f: FacturaCfdi) -> dict:
     return {
         "id": str(f.pk), "orden": str(f.orden_id), "estatus": f.estatus_timbrado, "uuid_sat": f.uuid_sat, "rfc": f.receptor_rfc,
         "razon_social": f.receptor_nombre, "metodo_sat": f.metodo_sat, "forma_pago_sat": f.forma_pago_sat, "mes_fiscal": f.mes_fiscal,
         "es_prueba": f.es_prueba, "error": f.error_pac, "creado_en": f.creado_en.isoformat(),
+        "es_global": f.es_global, "emisor_rfc": f.emisor_rfc, "rep_uuid_sat": f.rep_uuid_sat,
     }
 
 
@@ -91,11 +98,14 @@ class FacturarOrdenView(APIView):
             Orden.objects.select_for_update().get(pk=orden.pk)  # two taps must not stamp two invoices
             if FacturaCfdi.objects.filter(orden=orden, estatus_timbrado__in=ACTIVAS).exists():
                 return _err("ya_facturada", status.HTTP_409_CONFLICT)
+            if orden.facturas_globales.filter(estatus_timbrado__in=ACTIVAS).exists():
+                # The month's global invoice already covers it. To invoice it by itself, cancel the global invoice first.
+                return _err("ya_en_factura_global", status.HTTP_409_CONFLICT)
             ref_fecha = orden.ts_fin or orden.creado_en
             f = FacturaCfdi.objects.create(
                 orden=orden, receptor_rfc=rfc, receptor_nombre=d["razon_social"].strip(), receptor_cp=d["codigo_postal"],
                 receptor_regimen=d["regimen_fiscal"], uso_cfdi=d["uso_cfdi"], metodo_sat=metodo, forma_pago_sat=forma,
-                mes_fiscal=ref_fecha.strftime("%Y-%m"),
+                mes_fiscal=ref_fecha.strftime("%Y-%m"), emisor_rfc=settings.CFDI_EMISOR_RFC,
             )
         # The network call happens outside the transaction: the row above already marks the attempt as in flight.
         solicitud = cfdi.SolicitudCfdi(
@@ -156,7 +166,7 @@ class ActualizarFacturaView(APIView):
     @extend_schema(request=None, responses={200: None})
     def post(self, request, pk):
         f = get_object_or_404(FacturaCfdi.objects.select_related("orden"), pk=pk)
-        if not _puede(request.user, f.orden):
+        if not puede_factura(request.user, f):
             return _err("sin_permiso", status.HTTP_403_FORBIDDEN)
         _refrescar(f, cfdi.obtener_proveedor())
         return Response(_json(f))
@@ -168,7 +178,7 @@ class ArchivoFacturaView(APIView):
         if tipo not in ("pdf", "xml"):
             return _err("tipo_invalido")
         f = get_object_or_404(FacturaCfdi.objects.select_related("orden"), pk=pk)
-        if not _puede(request.user, f.orden):
+        if not puede_factura(request.user, f):
             return _err("sin_permiso", status.HTTP_403_FORBIDDEN)
         if f.estatus_timbrado != EstatusTimbrado.TIMBRADA or not f.pac_referencia:
             return _err("factura_no_timbrada", status.HTTP_409_CONFLICT)
@@ -205,6 +215,8 @@ class CancelarFacturaView(APIView):
         f = get_object_or_404(FacturaCfdi, pk=pk)
         if f.estatus_timbrado != EstatusTimbrado.TIMBRADA:
             return _err("factura_no_timbrada", status.HTTP_409_CONFLICT)
+        if f.complementos.filter(estatus_timbrado__in=ACTIVAS).exists():
+            return _err("tiene_complementos_activos", status.HTTP_409_CONFLICT)  # the SAT wants the payment complements cancelled first
         proveedor = cfdi.obtener_proveedor()
         if proveedor is None:
             return _err("facturacion_no_configurada", status.HTTP_503_SERVICE_UNAVAILABLE)
@@ -216,5 +228,5 @@ class CancelarFacturaView(APIView):
         f.estatus_timbrado = EstatusTimbrado.CANCELADA if resultado == "cancelada" else EstatusTimbrado.CANCELANDO
         f.save(update_fields=["estatus_timbrado"])
         registrar(request.user, "central", "factura_cancelada" if resultado == "cancelada" else "factura_cancelacion_solicitada",
-                  folio=f.orden.folio_global or "", factura=str(f.pk), motivo=s.validated_data["motivo"])
+                  folio=(f.orden.folio_global if f.orden_id else f"global {f.mes_fiscal}") or "", factura=str(f.pk), motivo=s.validated_data["motivo"])
         return Response(_json(f))

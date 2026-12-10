@@ -1,8 +1,9 @@
 from django.contrib import admin
 
-from .models import ConfiguracionFiscal, FacturaCfdi, MovimientoCuentaCorriente, PagoSocio
+from .models import ComplementoPago, ConfiguracionFiscal, FacturaCfdi, MovimientoCuentaCorriente, PagoSocio
 
 admin.site.register(FacturaCfdi)
+admin.site.register(ComplementoPago)
 admin.site.register(MovimientoCuentaCorriente)
 admin.site.register(PagoSocio)
 

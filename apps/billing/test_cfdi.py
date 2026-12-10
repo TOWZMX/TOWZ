@@ -155,11 +155,11 @@ class ConfiguracionFiscalTests(Base):
         r = api(su).get("/api/central/fiscal/")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(set(r.json()), {"clave_prod_serv", "clave_unidad", "precio_incluye_iva"})
-        r = api(su).patch("/api/central/fiscal/", {"clave_prod_serv": "78101803", "clave_unidad": "e48", "precio_incluye_iva": False}, format="json")
-        self.assertEqual((r.status_code, r.json()), (200, {"clave_prod_serv": "78101803", "clave_unidad": "E48", "precio_incluye_iva": False}))
+        r = api(su).patch("/api/central/fiscal/", {"clave_prod_serv": "78101800", "clave_unidad": "e48", "precio_incluye_iva": False}, format="json")
+        self.assertEqual((r.status_code, r.json()), (200, {"clave_prod_serv": "78101800", "clave_unidad": "E48", "precio_incluye_iva": False}))  # 78101800 is the documented fallback
         log = AuditoriaLog.objects.get(accion="config_fiscal_modificada")
-        self.assertEqual(log.detalle["antes"]["clave_prod_serv"], "78101800")
-        self.assertEqual(log.detalle["despues"]["clave_prod_serv"], "78101803")
+        self.assertEqual(log.detalle["antes"]["clave_prod_serv"], "78101803")
+        self.assertEqual(log.detalle["despues"]["clave_prod_serv"], "78101800")
 
     def test_same_values_are_not_audited_and_bad_keys_are_refused(self):
         su = usuario("super-fiscal2@x.com", RolUsuario.SUPERUSUARIO)

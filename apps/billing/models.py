@@ -19,7 +19,10 @@ class EstatusTimbrado(models.TextChoices):
 class FacturaCfdi(UUIDModel):
     """Table 11. CFDI 4.0 invoice for an order. The receptor data is a snapshot taken when requested."""
 
-    orden = models.ForeignKey("orders.Orden", on_delete=models.PROTECT, related_name="facturas")
+    # Null only for a monthly global invoice, which covers many orders (`ordenes`) and has no single order.
+    orden = models.ForeignKey("orders.Orden", null=True, blank=True, on_delete=models.PROTECT, related_name="facturas")
+    ordenes = models.ManyToManyField("orders.Orden", blank=True, related_name="facturas_globales")
+    emisor_rfc = models.CharField(max_length=13, blank=True)  # snapshot of the issuer's RFC (settings.CFDI_EMISOR_RFC) when stamped
     receptor_rfc = models.CharField(max_length=13)
     receptor_nombre = models.CharField(max_length=250)
     receptor_cp = models.CharField(max_length=5)
@@ -41,6 +44,32 @@ class FacturaCfdi(UUIDModel):
     class Meta:
         verbose_name_plural = "facturas CFDI"
         indexes = [models.Index(fields=["estatus_timbrado", "mes_fiscal"])]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(orden__isnull=False) | models.Q(es_global=True), name="factura_con_orden_o_global"),
+        ]
+
+
+class ComplementoPago(UUIDModel):
+    """REP 2.0 (payment receipt complement) of a PPD invoice: one row per payment received. Issued after Central records the
+    payment (the credit client paid by transfer). `parcialidad` and `saldo_anterior` are what the SAT asks for."""
+
+    factura = models.ForeignKey(FacturaCfdi, on_delete=models.PROTECT, related_name="complementos")
+    monto = models.DecimalField(max_digits=12, decimal_places=2)
+    fecha_pago = models.DateField()
+    forma_pago_sat = models.CharField(max_length=2, default="03")  # c_FormaPago: 03 electronic transfer (SPEI)
+    referencia = models.CharField(max_length=80, blank=True)  # bank tracking key or reference of the transfer
+    parcialidad = models.PositiveSmallIntegerField(default=1)
+    saldo_anterior = models.DecimalField(max_digits=12, decimal_places=2)
+    estatus_timbrado = models.CharField(max_length=10, choices=EstatusTimbrado.choices, default=EstatusTimbrado.PENDIENTE)
+    uuid_sat = models.CharField(max_length=36, blank=True)
+    pac_referencia = models.CharField(max_length=80, blank=True)
+    es_prueba = models.BooleanField(default=False)
+    error_pac = models.CharField(max_length=40, blank=True)
+    registrado_por = models.ForeignKey("accounts.Usuario", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        verbose_name_plural = "complementos de pago"
+        indexes = [models.Index(fields=["factura", "estatus_timbrado"])]
 
 
 class TipoMovimiento(models.TextChoices):
@@ -98,7 +127,7 @@ class ConfiguracionFiscal(models.Model):
     keeps the pricing settings migration history untouched. The environment variables only seed the first row."""
 
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
-    clave_prod_serv = models.CharField("Clave SAT de producto o servicio", max_length=8, default="78101800")
+    clave_prod_serv = models.CharField("Clave SAT de producto o servicio", max_length=8, default="78101803")
     clave_unidad = models.CharField("Clave SAT de unidad", max_length=3, default="E48")
     precio_incluye_iva = models.BooleanField("El precio al cliente ya incluye el IVA", default=True)
 

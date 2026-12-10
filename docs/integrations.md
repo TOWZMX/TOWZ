@@ -47,23 +47,61 @@ Decision for the manager: which providers are wanted at launch (Google, Facebook
 Facturapi adapter. On 9 Dec 2026 the adapter was checked against Facturapi's public API reference (see "What was checked" below); it has still never
 run against their servers, because there is no account or key yet. Endpoints:
 
-- `POST /api/ordenes/<id>/factura/` body `{rfc?, razon_social, codigo_postal, regimen_fiscal, uso_cfdi?="G03"}`. The client of a finished order (or an organization user with `permiso_facturacion`, or an admin) asks for the CFDI. If `rfc` is omitted the client's saved `rfc_facturacion` is used. One active invoice per order (`ya_facturada`, 409). A failed attempt is stored as `error` and can be retried. The generic RFCs `XAXX010101000` and `XEXX010101000` are refused with `rfc_generico_no_soportado`: Facturapi asks for global-invoice data for them, and the global invoice is not built.
+- `POST /api/ordenes/<id>/factura/` body `{rfc?, razon_social, codigo_postal, regimen_fiscal, uso_cfdi?="G03"}`. The client of a finished order (or an organization user with `permiso_facturacion`, or an admin) asks for the CFDI. If `rfc` is omitted the client's saved `rfc_facturacion` is used. One active invoice per order (`ya_facturada`, 409). A failed attempt is stored as `error` and can be retried. The generic RFCs `XAXX010101000` and `XEXX010101000` are refused with `rfc_generico_no_soportado`: those clients are covered by the monthly global invoice (below), never one by one.
 - `GET /api/ordenes/<id>/facturas/` (it also asks the PAC about any invoice still pending), `POST /api/facturas/<id>/actualizar/` (same check for one invoice), `GET /api/facturas/<id>/archivo/<pdf|xml>/` (proxied from the PAC), `POST /api/facturas/<id>/cancelar/` (admin) with `{motivo: 01..04, sustitucion?}`: `sustitucion`, the id or UUID of the replacing invoice, is required for 01 and 04.
 - Invoice states: `pendiente` (the PAC accepted the request, HTTP 202, but has not stamped it yet; the list or `actualizar` picks up the UUID later, and meanwhile no second invoice can be requested), `timbrada`, `cancelando` (cancellation requested; the receptor or the SAT still has to confirm, the invoice stays valid and blocks a new one until it resolves), `cancelada`, `error`.
 - SAT mapping: cash is `PUE`/`01`; card is `PUE`/`04`; credit organizations are `PPD`/`99`.
 - `es_prueba` is true when the PAC answers `livemode: false` (any `sk_test_` key) and for the `falso` provider: such an invoice has no fiscal value, and Central labels it.
 
-Variables: `CFDI_PROVEEDOR` = `facturapi` (or `falso` for demos: its invoices say `es_prueba: true` and have no fiscal value), `FACTURAPI_API_KEY` (use the **test** key first), `FACTURAPI_URL` (default is the v2 API), `CFDI_CLAVE_PROD_SERV` (default `78101800`), `CFDI_CLAVE_UNIDAD` (default `E48`), `CFDI_PRECIO_INCLUYE_IVA` (default true).
+Variables: `CFDI_PROVEEDOR` = `facturapi` (or `falso` for demos: its invoices say `es_prueba: true` and have no fiscal value), `FACTURAPI_API_KEY` (use the **test** key first), `FACTURAPI_URL` (default is the v2 API), `CFDI_CLAVE_PROD_SERV` (default `78101803`, the accountant's key; `78101800` is the documented fallback and the superuser can pick either in the Panel), `CFDI_CLAVE_UNIDAD` (default `E48`), `CFDI_PRECIO_INCLUYE_IVA` (default true).
 
 **The three fiscal defaults are now editable (9 Dec 2026).** `CFDI_CLAVE_PROD_SERV`, `CFDI_CLAVE_UNIDAD` and `CFDI_PRECIO_INCLUYE_IVA` only seed the first row of a new single-row table, `ConfiguracionFiscal` (`apps/billing`). From then on the superuser changes them in Central's Panel de Control, tab *Costos*, section *Facturación* (or in Django admin → Billing → Configuración fiscal), and a later change of the environment variable does nothing. It lives in billing, and not in `ConfiguracionGlobal`, because only invoicing uses it. `GET/PATCH /api/central/fiscal/` is superuser-only; a change is written to the audit log with the old and new values. Validation: product key = 8 digits, unit key = 2 or 3 letters or digits (stored in capitals). The accountant must confirm the product key before the first real invoice.
 
-**Not built:** the monthly global invoice for tickets nobody asked to invoice (`es_global`), the payment complement (REP 2.0) for PPD credit orders, emailing the invoice, and a Cliente screen (Central has the invoice section in the order detail, but Cliente has only an RFC field in the profile and no "pedir factura" button). Central's invoice section does not know the new `cancelando` state yet and would label it as an error.
+**Not built:** emailing the invoice (phase 2 per the 9 Dec answers) and a Cliente screen (Central has the invoice section in the order detail, but Cliente has only an RFC field in the profile and no "pedir factura" button). Central has no screens yet for the payment complements or the global invoices (the endpoints below exist). Central's invoice section does not know the `cancelando` state yet and would label it as an error.
+
+### The 9 Dec 2026 accountant answers, applied
+
+- **SAT product key:** the default is now `78101803` (model, `CFDI_CLAVE_PROD_SERV`). Migration `billing/0007` moves the single settings row to it only if it still holds the old seeded `78101800`; a value the superuser chose is never touched. Still editable in the Panel, so the fallback is one edit away.
+- **VAT:** the price the client pays includes 16% VAT. `precio_incluye_iva` was already true by default; the REP and the global invoice read it.
+- **Issuer: Grúas Zavala de Monterrey, RFC GZM8909224P4.** The CSD and the legal data live in the Facturapi organization (entered in its dashboard, never in this repo). Our own settings, all public fiscal data and overridable by environment variable: `CFDI_EMISOR_RFC` (default `GZM8909224P4`), `CFDI_EMISOR_NOMBRE` (default `Grúas Zavala de Monterrey`) and `CFDI_EMISOR_CP`, which **has no default and must be set before the first global invoice**: it is the issuer's fiscal postal code, which the SAT requires as the receptor's postal code on a global invoice. The RFC is copied onto every invoice (`emisor_rfc`). The Facturapi technical account is opened under `factura@towz.mx`; this changes nothing in the code.
+- **Credit orders: one invoice each, PPD / form 99,** exactly as before, plus the payment complement below.
+
+### Payment complement (REP 2.0) for PPD invoices
+
+`apps/billing/rep.py`, table `ComplementoPago` (one row per payment received). Central records each payment once the transfer is reconciled; nothing reads the bank.
+
+- `POST /api/facturas/<id>/pagos/` (admin or superuser) `{monto, fecha_pago, forma_pago?="03", referencia?}` records one payment and stamps its complement. The installment number and the previous balance are computed here, never typed. Refused: an invoice that is not PPD, is global or is not stamped (`factura_sin_complemento`, `factura_no_timbrada`); more than the balance (`monto_excede_saldo` with the `saldo`); a payment date in the future (`fecha_futura`); a previous complement still pending or being cancelled (`complemento_en_tramite`, so installments stay in order). Invoice total = the order's `total_final` (times 1.16 only if the Panel says the price excludes VAT); the VAT base sent is `monto / 1.16`.
+- `GET /api/facturas/<id>/pagos/` (staff, or whoever can see the invoice): total, paid, balance and the list; it asks the PAC about any complement still pending.
+- `POST /api/complementos/<id>/cancelar/` (admin; motive 02), `GET /api/complementos/<id>/archivo/<pdf|xml>/`.
+- An invoice with an active complement cannot be cancelled (`tiene_complementos_activos`): the SAT wants the complements cancelled first. A cancelled complement gives its amount back to the balance.
+- Retries: the idempotency key of a complement is a hash of invoice + installment + amount + date + reference, so retrying the same payment after a timeout cannot stamp it twice. A failed attempt is stored as `error` and does not take the balance.
+- Audit: `complemento_pago_timbrado`, `_pendiente`, `_error`, `_cancelado`, `_cancelacion_solicitada`, `_actualizado`.
+- **Not connected on purpose:** recording a payment does not change the order's payment status or the payouts. Credit trips stay out of the weekly payout until the payouts side decides how a reconciled credit payment counts.
+
+### Monthly global invoice (Factura Global al Público en General)
+
+`apps/billing/facturas_globales.py`. Receptor fixed by the SAT: `XAXX010101000`, "PUBLICO EN GENERAL", regime 616, use S01, postal code = `CFDI_EMISOR_CP`. Method PUE.
+
+- **Which orders:** completed orders whose `ts_fin` falls in the month (server time zone, Monterrey), paid by cash, or by card and captured; with no organization client; without an active invoice of their own and in no active global invoice. Credit orders are never included. Orders with a refund (full or partial) are left out and counted as `en_revision`.
+- **One invoice per month and payment form** (01 cash, 04 card), because a PUE invoice carries one form. This split is my reading of the rules and is a question for the accountant.
+- **Command:** `python manage.py generar_factura_global [--mes AAAA-MM] [--fecha YYYY-MM-DD] [--simular]`. The default month is the one that just ended. It refuses to run for a month that has not ended (`mes_no_cerrado`), prints a warning when the first day after the month end has passed (the accountant asked for stamping within 24 hours), and stops with `emisor_cp_no_configurado` or `facturacion_no_configurada` instead of stamping anything. **Schedule it daily at about 01:00 America/Monterrey** (Railway cron, like the weekly payouts); it is safe to repeat.
+- **Safe to run again:** an order already in a stamped, pending or being-cancelled global invoice is skipped. Cancelling a global invoice (`POST /api/facturas/<id>/cancelar/`, admin) frees its orders and the next run issues them again. A failed stamp is stored as `error`; the next run retries with the same idempotency key (a hash of month + form + order ids). Two runs at once lock the orders and cannot cover one order twice.
+- **API (admin or superuser):** `GET /api/central/facturas-globales/?mes=` lists them (with the number of orders); `POST /api/central/facturas-globales/` `{mes?, simular=true}` is a dry run unless `simular` is false.
+- A global invoice has no single order or client, so only staff can read, refresh or download it. An order covered by an active global invoice cannot also be invoiced alone (`ya_en_factura_global`, 409); cancel the global invoice first.
+- Audit: `factura_global_timbrada`, `_pendiente`, `_error`, `_generada`.
+
+### What was NOT run against the Facturapi sandbox (9 Dec 2026)
+
+The request bodies for the REP and the global invoice are covered by unit tests with the HTTP call mocked, and were built from Facturapi's public docs ("Pago" guide and the API reference). They have never been sent to Facturapi.
+- **REP:** the guide documents `type: "P"`, `complements[].type = "pago"`, `payment_form`, and `related_documents[]` with `uuid`, `amount`, `installment`, `last_balance` and `taxes`. It does **not** document the payment `date`, which we send because the SAT requires it; if Facturapi rejects an unknown field, that is the first place to look. We compute the VAT base ourselves instead of calling its payment-summary endpoint. REP 2.0 details (tax object, tax-exempt cases) are not covered by the guide.
+- **Global invoice:** `POST /invoices` with `global: {periodicity, months, year}` is confirmed by the reference ("required when the receptor is XAXX010101000"), and so is `use: S01`. The allowed `periodicity` values are NOT listed there; we send `"month"`, the word Facturapi's receipts guide uses, and `months` as two digits. Facturapi also has its own "receipts" workflow (`createGlobalInvoice` over open receipts); we do not use it. Whether `616` is accepted as the receptor's regime, whether a second global invoice for the same month (late orders) is accepted, and whether the receptor's postal code must equal the issuer's are all untested.
+- Cancelling a REP, cancelling a global invoice, and the 202 pending path for both.
 
 **Needs from the manager or accountant (decisions that change the numbers):**
-1. Does the price the client pays already include 16% VAT? (`CFDI_PRECIO_INCLUYE_IVA`.) Is there any VAT-exempt part?
-2. The SAT product/service key for the towing service and the unit key. The defaults are placeholders to be confirmed.
-3. Whether credit orders (government, insurers, companies) are invoiced per order (PPD plus REP) or monthly.
-4. The tax regime of the issuing company, and whether the fleet owners invoice their own part or TOWZ invoices everything (this changes who is the issuer).
+1. ~~Does the price include 16% VAT?~~ Answered 9 Dec: yes. Still open: is any part VAT-exempt?
+2. ~~The SAT product key.~~ Answered 9 Dec: `78101803` (fallback `78101800`). Still to confirm with the accountant against Facturapi's catalog, and the unit key `E48`.
+3. ~~Credit orders per order or monthly.~~ Answered 9 Dec: one by one (PPD, form 99) with a REP per payment.
+4. ~~Who is the issuer.~~ Answered 9 Dec: Grúas Zavala de Monterrey (RFC GZM8909224P4) for 100%; owners invoice the platform for 75%. Still needed: its fiscal postal code (`CFDI_EMISOR_CP`) and tax regime, and a yes or no on one global invoice per payment form.
 
 **What was checked against Facturapi's reference (9 Dec 2026), and what was not**
 

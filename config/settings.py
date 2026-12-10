@@ -204,9 +204,15 @@ FACEBOOK_APP_SECRET = os.environ.get("FACEBOOK_APP_SECRET", "")
 CFDI_PROVEEDOR = os.environ.get("CFDI_PROVEEDOR", "")
 FACTURAPI_API_KEY = os.environ.get("FACTURAPI_API_KEY", "")
 FACTURAPI_URL = os.environ.get("FACTURAPI_URL", "https://www.facturapi.io/v2")
-CFDI_CLAVE_PROD_SERV = os.environ.get("CFDI_CLAVE_PROD_SERV", "78101800")  # SAT product/service key: to confirm with the accountant
+CFDI_CLAVE_PROD_SERV = os.environ.get("CFDI_CLAVE_PROD_SERV", "78101803")  # SAT product/service key (accountant, 9 Dec); 78101800 is the documented fallback
 CFDI_CLAVE_UNIDAD = os.environ.get("CFDI_CLAVE_UNIDAD", "E48")  # E48 = service unit
-CFDI_PRECIO_INCLUYE_IVA = env_bool("CFDI_PRECIO_INCLUYE_IVA", True)  # to confirm: does the price the client pays already include 16% VAT?
+CFDI_PRECIO_INCLUYE_IVA = env_bool("CFDI_PRECIO_INCLUYE_IVA", True)  # confirmed 9 Dec: the price the client pays already includes 16% VAT
+# Issuer of every CFDI (9 Dec): Grúas Zavala de Monterrey. The legal data and the CSD live in the Facturapi organization (entered in its
+# dashboard, never here); these values are public fiscal data we need ourselves: the RFC is stored on each invoice, and the postal
+# code of the place of issue is the receptor's postal code on the monthly global invoice (SAT rule).
+CFDI_EMISOR_RFC = os.environ.get("CFDI_EMISOR_RFC", "GZM8909224P4")
+CFDI_EMISOR_NOMBRE = os.environ.get("CFDI_EMISOR_NOMBRE", "Grúas Zavala de Monterrey")
+CFDI_EMISOR_CP = os.environ.get("CFDI_EMISOR_CP", "")  # REQUIRED for the global invoice: the issuer's fiscal postal code (ask the accountant)
 
 # Push notifications. PUSH_PROVEEDOR: "" = off, "falso" = in-memory (tests/demo), "fcm" = Firebase Cloud Messaging.
 PUSH_PROVEEDOR = os.environ.get("PUSH_PROVEEDOR", "")
