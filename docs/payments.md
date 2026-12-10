@@ -26,6 +26,17 @@ Railway variables on staging: `CONEKTA_PRIVATE_KEY`, `CONEKTA_PUBLIC_KEY` (test 
 
 On 2026-12-08 the staging smoke test (`POST /api/pagos/prueba/`, test keys, Conekta's test token) passed every step: pre-authorizing with `pre_authorize: true` and `charges[].payment_method.token_id`, HTTP Basic auth with the private key, the `application/vnd.conekta-v2.1.0+json` header, capture of less than the held amount, and releasing a hold. A client with no phone number was accepted, so Conekta does not require one.
 
+## Saved cards (approved 9 Dec 2026)
+
+A client can keep cards on Conekta's side and pay with one tap. We keep only brand, last four digits and expiry (`TarjetaGuardada`) and the Conekta customer id (`ClienteConekta`). The number, the CVV and the one-time token are never stored or logged, and the audit entries hold only brand and last four.
+
+- `GET /api/pagos/tarjetas/`: the client's own cards. `POST` with `{token}`: save a card from a one-time token. `DELETE /api/pagos/tarjetas/:id/`: remove it at Conekta and here. Clients with an account only; staff, operators and phone-only clients get 403. Rate limit `THROTTLE_TARJETAS` (20/min).
+- At most 5 cards per client (`409 limite_de_tarjetas`). Saving the same card again keeps one copy (the extra source is deleted at Conekta).
+- `POST /api/ordenes/` accepts `tarjeta_id` (a saved card) instead of `token_tarjeta`, or `token_tarjeta` with `guardar_tarjeta: true`. A token is single use, so a token with "save" is saved first and the saved card is charged. Without `guardar_tarjeta` the one-time flow is unchanged.
+- The hold, capture, release, refund and webhook code is the same for both. A declined saved card gives `402 pago_rechazado` and no searching order, as before. A card saved just before a declined charge stays saved: the client can delete it.
+- Errors: `tarjeta_no_existe` (404, also for someone else's card), `limite_de_tarjetas` and `tarjeta_no_permitida` (409), `pago_rechazado` (402), `pagos_no_disponibles` (503).
+- Not verified against the live service: the customer body, the `payment_sources` answer, `POST /customers/:id/payment_sources`, `DELETE` of a source and a charge by `payment_source_id`. They follow Conekta's reference and are covered by mocked tests only. Run the check once with a test key: save a card with Conekta's test Visa, pay a small order with it, capture and refund.
+
 ## Still to confirm
 
 - Refunds: the smoke test now also refunds $1 after the capture; run it once more after this deploy.
@@ -39,7 +50,7 @@ Also to do with Conekta's dashboard: add the webhook address, and subscribe to t
 
 ## Not built yet
 
-PayPal, SPEI payouts to owners (weekly), saved cards, 3-D Secure handling in the app, and collecting cancellation charges when the client cancels a cash order.
+PayPal, automated SPEI payouts (the weekly payout itself exists, the transfer is manual), 3-D Secure handling in the app, and collecting cancellation charges when the client cancels a cash order.
 
 ## Refund reason (found on staging, 2026-12-08)
 

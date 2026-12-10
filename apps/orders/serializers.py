@@ -107,6 +107,10 @@ class CrearOrdenSerializer(CotizarSerializer):
     foto_contexto_cliente_url = serializers.URLField(required=False, allow_blank=True)
     # Card payments: the app turns the card into a token with Conekta's public key; the number never reaches us.
     token_tarjeta = serializers.CharField(required=False, allow_blank=True, max_length=120)
+    # ...or one of the client's saved cards, or a token plus "save this card" (a token is single use, so the card is
+    # saved first and then charged).
+    tarjeta_id = serializers.IntegerField(required=False)
+    guardar_tarjeta = serializers.BooleanField(required=False, default=False)
 
     def validate_foto_contexto_cliente_url(self, v):
         return resolver(v, self.context["request"], {Proposito.CONTEXTO}) if v else ""

@@ -15,7 +15,8 @@ from apps.audit.service import registrar
 from apps.orders.models import EstatusPago, MetodoPago, Orden
 from apps.orders.pricing import q
 
-from .errors import PagoError, PagosNoDisponibles
+from .errors import PagoError, PagosNoDisponibles, TarjetaError
+from .models import ClienteConekta, TarjetaGuardada
 
 
 def gateway():
@@ -30,9 +31,17 @@ def usa_tarjeta(orden) -> bool:
     return orden.metodo_pago == MetodoPago.CONEKTA_TARJETA
 
 
-def preautorizar_orden(orden, token: str):
-    """Hold the order total on the card. Raises PagoRechazado or PagosNoDisponibles."""
-    res = gateway().preautorizar(str(orden.pk), centavos(orden.total_final), token, orden.cliente)
+MAX_TARJETAS = 5
+
+
+def preautorizar_orden(orden, token: str = "", tarjeta=None):
+    """Hold the order total on a one-time token or on one of the client's saved cards. Raises PagoRechazado or
+    PagosNoDisponibles."""
+    if tarjeta is not None:
+        res = gateway().preautorizar(str(orden.pk), centavos(orden.total_final), "", orden.cliente,
+                                     customer_id=tarjeta.usuario.conekta.conekta_customer_id, fuente_id=tarjeta.conekta_source_id)
+    else:
+        res = gateway().preautorizar(str(orden.pk), centavos(orden.total_final), token, orden.cliente)
     orden.conekta_order_id, orden.estatus_pago = res["id"], EstatusPago.PREAUTORIZADO
     orden.save(update_fields=["conekta_order_id", "estatus_pago"])
 
@@ -168,3 +177,58 @@ def sincronizar(conekta_order_id: str) -> str:
             registrar(None, "sistema", "contracargo", folio=o.folio_global or "", conekta_order_id=conekta_order_id)
             return "contracargo"
         return "sin_cambios"
+
+
+# ---- saved cards ----
+def tarjetas_de(usuario):
+    return list(TarjetaGuardada.objects.filter(usuario=usuario))
+
+
+def _guardar(usuario, fuente):
+    return TarjetaGuardada.objects.create(
+        usuario=usuario, conekta_source_id=fuente["id"], marca=fuente.get("marca", ""), ultimos4=fuente["ultimos4"],
+        exp_mes=fuente.get("exp_mes"), exp_anio=fuente.get("exp_anio"))
+
+
+def guardar_tarjeta(usuario, token: str):
+    """Turn a one-time token into a saved card. The token is single use, so this is how a card gets saved AND charged:
+    save first, then pay with the saved card. Raises TarjetaError, PagoRechazado or PagosNoDisponibles."""
+    if usuario.sin_cuenta:
+        raise TarjetaError("tarjeta_no_permitida")
+    gw = gateway()
+    with transaction.atomic():
+        u = type(usuario).objects.select_for_update().get(pk=usuario.pk)  # serialises two saves from the same client
+        if TarjetaGuardada.objects.filter(usuario=u).count() >= MAX_TARJETAS:
+            raise TarjetaError("limite_de_tarjetas")
+        cliente = ClienteConekta.objects.filter(usuario=u).first()
+        if cliente is None:
+            customer_id, fuente = gw.crear_cliente(u, token)
+            cliente = ClienteConekta.objects.create(usuario=u, conekta_customer_id=customer_id)
+        else:
+            fuente = gw.agregar_fuente(cliente.conekta_customer_id, token)
+        duplicada = TarjetaGuardada.objects.filter(usuario=u, ultimos4=fuente["ultimos4"], marca=fuente.get("marca", ""),
+                                                   exp_mes=fuente.get("exp_mes"), exp_anio=fuente.get("exp_anio")).first()
+        if duplicada:
+            try:
+                gw.borrar_fuente(cliente.conekta_customer_id, fuente["id"])
+            except PagoError:
+                pass
+            return duplicada  # the same card again: keep one copy
+        tarjeta = _guardar(u, fuente)
+        registrar(u, "cliente", "tarjeta_guardada", marca=tarjeta.marca, ultimos4=tarjeta.ultimos4)
+    return tarjeta
+
+
+def borrar_tarjeta(usuario, tarjeta_id):
+    """Remove a saved card at Conekta and here. Only the owner can. Raises TarjetaError('tarjeta_no_existe')."""
+    tarjeta = TarjetaGuardada.objects.filter(pk=tarjeta_id, usuario=usuario).first()
+    if tarjeta is None:
+        raise TarjetaError("tarjeta_no_existe")
+    gateway().borrar_fuente(usuario.conekta.conekta_customer_id, tarjeta.conekta_source_id)
+    registrar(usuario, "cliente", "tarjeta_eliminada", marca=tarjeta.marca, ultimos4=tarjeta.ultimos4)
+    tarjeta.delete()
+
+
+def tarjeta_para_pagar(usuario, tarjeta_id):
+    """The saved card to charge, or None when it is not the client's."""
+    return TarjetaGuardada.objects.select_related("usuario__conekta").filter(pk=tarjeta_id, usuario=usuario).first()

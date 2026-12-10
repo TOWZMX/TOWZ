@@ -95,3 +95,44 @@ class ConektaClientTests(SimpleTestCase):
         with self.assertRaises(PagosNoDisponibles) as cm:
             ConektaGateway().obtener("x")
         self.assertEqual(cm.exception.codigo, "pagos_no_configurados")
+
+
+@override_settings(CONEKTA_PRIVATE_KEY="key_SECRET", CONEKTA_API_URL="https://api.conekta.io", CONEKTA_API_VERSION="2.1.0")
+class ConektaTarjetasGuardadasTests(SimpleTestCase):
+    """What we send for saved cards. The shapes come from Conekta's reference and are NOT yet run against the live
+    service (see docs/payments.md)."""
+
+    def test_create_customer_with_its_first_card(self):
+        answer = {"id": "cus_1", "payment_sources": {"data": [{"id": "src_1", "brand": "VISA", "last4": "4242", "exp_month": "12", "exp_year": "2030"}]}}
+        user = SimpleNamespace(pk=7, nombre_pila="Ana", apellidos="Pérez", correo="ana@x.com", telefono="")
+        with mock.patch("apps.payments.conekta.requests.request", return_value=resp(200, answer)) as m:
+            cid, fuente = ConektaGateway().crear_cliente(user, "tok_abc")
+        self.assertEqual((cid, fuente), ("cus_1", {"id": "src_1", "marca": "visa", "ultimos4": "4242", "exp_mes": 12, "exp_anio": 2030}))
+        (metodo, url), kw = m.call_args
+        self.assertEqual((metodo, url), ("POST", "https://api.conekta.io/customers"))
+        self.assertEqual(kw["json"]["payment_sources"], [{"type": "card", "token_id": "tok_abc"}])
+        self.assertNotIn("phone", kw["json"])
+
+    def test_add_and_delete_a_source(self):
+        with mock.patch("apps.payments.conekta.requests.request", return_value=resp(200, {"id": "src_2", "brand": "mc", "last4": "4444"})) as m:
+            self.assertEqual(ConektaGateway().agregar_fuente("cus_1", "tok_x")["ultimos4"], "4444")
+        self.assertEqual(m.call_args.args, ("POST", "https://api.conekta.io/customers/cus_1/payment_sources"))
+        with mock.patch("apps.payments.conekta.requests.request", return_value=resp(200, {})) as m:
+            ConektaGateway().borrar_fuente("cus_1", "src_2")
+        self.assertEqual(m.call_args.args, ("DELETE", "https://api.conekta.io/customers/cus_1/payment_sources/src_2"))
+
+    def test_deleting_a_source_already_gone_is_fine(self):
+        with mock.patch("apps.payments.conekta.requests.request", return_value=resp(404, {"details": [{"message": "nope"}]})):
+            ConektaGateway().borrar_fuente("cus_1", "src_gone")
+
+    def test_charge_with_a_saved_source_sends_the_customer_and_source_ids_and_no_token(self):
+        with mock.patch("apps.payments.conekta.requests.request", return_value=resp(200, {"id": "ord_1", "payment_status": "pre_authorized"})) as m:
+            ConektaGateway().preautorizar("o1", 5000, "", CLIENTE, customer_id="cus_1", fuente_id="src_1")
+        body = m.call_args.kwargs["json"]
+        self.assertEqual(body["customer_info"], {"customer_id": "cus_1"})
+        self.assertEqual(body["charges"][0]["payment_method"], {"type": "card", "payment_source_id": "src_1"})
+
+    def test_declined_source_creation_is_a_rejection(self):
+        with mock.patch("apps.payments.conekta.requests.request", return_value=resp(402, {"details": [{"message": "x", "code": "conekta.errors.processing.bank.declined"}]})):
+            with self.assertRaises(PagoRechazado):
+                ConektaGateway().agregar_fuente("cus_1", "tok_bad")

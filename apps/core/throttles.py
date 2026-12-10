@@ -16,3 +16,7 @@ class ThrottleExportar(UserRateThrottle):
 
 class ThrottleWebhook(AnonRateThrottle):
     scope = "webhook"
+
+
+class ThrottleTarjetas(UserRateThrottle):
+    scope = "tarjetas"

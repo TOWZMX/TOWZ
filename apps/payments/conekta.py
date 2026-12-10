@@ -55,18 +55,25 @@ class ConektaGateway:
         return datos
 
     # ---- gateway interface ----
-    def preautorizar(self, referencia, centavos, token, cliente):
-        cuerpo = {
-            "currency": "MXN",
-            "pre_authorize": True,
-            "customer_info": {
+    def preautorizar(self, referencia, centavos, token, cliente, customer_id=None, fuente_id=None):
+        """Hold `centavos` on a one-time token, or on a saved payment source (`customer_id` and `fuente_id`)."""
+        if fuente_id:
+            info = {"customer_id": customer_id}
+            metodo = {"type": "card", "payment_source_id": fuente_id}
+        else:
+            info = {
                 "name": f"{cliente.nombre_pila} {cliente.apellidos}".strip(),
                 "email": cliente.correo,
                 **({"phone": cliente.telefono} if cliente.telefono else {}),
-            },
+            }
+            metodo = {"type": "card", "token_id": token}
+        cuerpo = {
+            "currency": "MXN",
+            "pre_authorize": True,
+            "customer_info": info,
             "line_items": [{"name": "Servicio de grúa TOWZ", "unit_price": centavos, "quantity": 1}],
             "metadata": {"orden_id": referencia},
-            "charges": [{"payment_method": {"type": "card", "token_id": token}}],
+            "charges": [{"payment_method": metodo}],
         }
         datos = self._call("POST", "/orders", cuerpo, rechazo=PagoRechazado)
         estado = datos.get("payment_status")
@@ -96,3 +103,47 @@ class ConektaGateway:
 
     def obtener(self, conekta_id):
         return self._call("GET", f"/orders/{conekta_id}")
+
+    # ---- saved cards: a Conekta customer with payment sources ----
+    # NOT yet confirmed against the live service (run it once with a test key): the customer body, the
+    # `payment_sources` list in its answer, POST /customers/{id}/payment_sources and DELETE of one source.
+    @staticmethod
+    def _fuente(d):
+        return {"id": d.get("id", ""), "marca": str(d.get("brand", "")).lower(), "ultimos4": str(d.get("last4", ""))[-4:],
+                "exp_mes": _entero(d.get("exp_month")), "exp_anio": _entero(d.get("exp_year"))}
+
+    def crear_cliente(self, usuario, token):
+        """Create the customer with its first card from a one-time token. Returns the customer id and the card."""
+        cuerpo = {
+            "name": f"{usuario.nombre_pila} {usuario.apellidos}".strip() or usuario.nombre_pila,
+            "email": usuario.correo,
+            **({"phone": usuario.telefono} if usuario.telefono else {}),
+            "metadata": {"usuario_id": str(usuario.pk)},
+            "payment_sources": [{"type": "card", "token_id": token}],
+        }
+        datos = self._call("POST", "/customers", cuerpo, rechazo=PagoRechazado)
+        fuentes = (datos.get("payment_sources") or {}).get("data") or []
+        if not datos.get("id") or not fuentes:
+            raise PagoError("pago_error", "cliente sin fuente de pago")
+        return datos["id"], self._fuente(fuentes[0])
+
+    def agregar_fuente(self, customer_id, token):
+        datos = self._call("POST", f"/customers/{customer_id}/payment_sources", {"type": "card", "token_id": token}, rechazo=PagoRechazado)
+        if not datos.get("id"):
+            raise PagoError("pago_error", "fuente sin id")
+        return self._fuente(datos)
+
+    def borrar_fuente(self, customer_id, fuente_id):
+        try:
+            return self._call("DELETE", f"/customers/{customer_id}/payment_sources/{fuente_id}")
+        except PagoError as e:
+            if "http 404" in e.detalle:  # already gone at Conekta: the goal is reached
+                return {}
+            raise
+
+
+def _entero(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None

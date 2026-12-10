@@ -12,3 +12,7 @@ class PagoRechazado(PagoError):
 
 class PagosNoDisponibles(PagoError):
     """The processor is not configured or could not be reached. Nothing is known to have happened."""
+
+
+class TarjetaError(PagoError):
+    """A saved-card rule was broken (limit reached, duplicate, not yours). `codigo` is safe to show to apps."""

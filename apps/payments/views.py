@@ -8,10 +8,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import EsSuperusuario
-from apps.core.throttles import ThrottleWebhook
+from apps.accounts.models import RolUsuario
+from apps.core.throttles import ThrottleTarjetas, ThrottleWebhook
 
 from . import service
-from .errors import PagoError
+from .errors import PagoError, PagoRechazado, PagosNoDisponibles, TarjetaError
 from .models import ConektaEvento
 
 
@@ -24,6 +25,67 @@ class ConfigView(APIView):
     def get(self, request):
         gw = service.gateway()
         return Response({"proveedor": "conekta", "configurado": gw.configurado(), "public_key": settings.CONEKTA_PUBLIC_KEY if gw.configurado() else ""})
+
+
+class TarjetaSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    marca = serializers.CharField(read_only=True)
+    ultimos4 = serializers.CharField(read_only=True)
+    exp_mes = serializers.IntegerField(read_only=True)
+    exp_anio = serializers.IntegerField(read_only=True)
+
+
+class GuardarTarjetaSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=120)
+
+
+class SoloCliente(IsAuthenticated):
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) and request.user.rol == RolUsuario.CLIENTE and not request.user.sin_cuenta
+
+
+def _error_tarjeta(e):
+    if isinstance(e, PagoRechazado):
+        return Response({"codigo": e.codigo}, status=status.HTTP_402_PAYMENT_REQUIRED)
+    if isinstance(e, PagosNoDisponibles):
+        return Response({"codigo": e.codigo}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+    return Response({"codigo": e.codigo}, status=status.HTTP_404_NOT_FOUND if e.codigo == "tarjeta_no_existe" else status.HTTP_409_CONFLICT)
+
+
+class TarjetasView(APIView):
+    """The client's saved cards: brand, last four digits and expiry. The card number never reaches us."""
+
+    permission_classes = [SoloCliente]
+    throttle_classes = [ThrottleTarjetas]
+
+    @extend_schema(responses={200: TarjetaSerializer(many=True)})
+    def get(self, request):
+        return Response(TarjetaSerializer(service.tarjetas_de(request.user), many=True).data)
+
+    @extend_schema(request=GuardarTarjetaSerializer, responses={201: TarjetaSerializer})
+    def post(self, request):
+        s = GuardarTarjetaSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        if not service.gateway().configurado():
+            return Response({"codigo": "pagos_no_configurados"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        try:
+            tarjeta = service.guardar_tarjeta(request.user, s.validated_data["token"])
+        except PagoError as e:
+            return _error_tarjeta(e)
+        return Response(TarjetaSerializer(tarjeta).data, status=status.HTTP_201_CREATED)
+
+
+class TarjetaDetalleView(APIView):
+    permission_classes = [SoloCliente]
+    throttle_classes = [ThrottleTarjetas]
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, pk):
+        try:
+            service.borrar_tarjeta(request.user, pk)
+        except PagoError as e:
+            return _error_tarjeta(e)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class WebhookView(APIView):

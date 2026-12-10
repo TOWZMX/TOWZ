@@ -132,16 +132,30 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Crea
         )
         card = orden.metodo_pago == MetodoPago.CONEKTA_TARJETA
         if card:
-            if not d.get("token_tarjeta"):
+            if not d.get("token_tarjeta") and not d.get("tarjeta_id"):
                 return Response({"codigo": "token_tarjeta_requerido"}, status=400)
             if not pagos.gateway().configurado():
                 return Response({"codigo": "pagos_no_configurados"}, status=503)
+            tarjeta = None
+            if d.get("tarjeta_id"):
+                tarjeta = pagos.tarjeta_para_pagar(request.user, d["tarjeta_id"])
+                if tarjeta is None:
+                    return Response({"codigo": "tarjeta_no_existe"}, status=404)
+            elif d.get("guardar_tarjeta"):
+                try:
+                    tarjeta = pagos.guardar_tarjeta(request.user, d["token_tarjeta"])
+                except PagoRechazado as e:
+                    return Response({"codigo": e.codigo}, status=402)
+                except PagosNoDisponibles as e:
+                    return Response({"codigo": e.codigo}, status=503)
+                except PagoError as e:
+                    return Response({"codigo": e.codigo}, status=409)
         aplicar_precio_a_orden(orden, distancia_confiable(d), guardar=False)
         orden.save()
         services.registrar_estatus(orden, request.user)
         if card:
             try:
-                pagos.preautorizar_orden(orden, d["token_tarjeta"])
+                pagos.preautorizar_orden(orden, d.get("token_tarjeta", ""), tarjeta=tarjeta)
             except PagoError as e:
                 # Declined, or the processor could not be reached: the order never starts searching.
                 orden.estatus, orden.ts_fin = "cancelada", timezone.now()
