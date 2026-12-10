@@ -6,6 +6,7 @@ import { X, Copy, Check } from "lucide-react";
 import { mxnExacto as mxn, NOMBRE_ESTATUS, type Orden } from "./datos";
 import { hayApi } from "../services/api";
 import FacturaOrden from "./FacturaOrden";
+import PagosCreditoOrden from "./PagosCreditoOrden";
 
 const METODO: Record<string, string> = { efectivo: "Efectivo", tarjeta: "Tarjeta", conekta_tarjeta: "Tarjeta", credito: "Crédito de organización", credito_ppd: "Crédito de organización", paypal: "PayPal" };
 const PAGO: Record<string, string> = {
@@ -64,6 +65,8 @@ export default function DetalleOrden({ orden, onCerrar }: { orden: Orden; onCerr
             </div>
           )}
         </div>
+
+        {hayApi && orden.id && orden.estatus === "completada" && ["credito", "credito_ppd"].includes(d?.metodoPago ?? "") && <PagosCreditoOrden ordenId={orden.id} />}
 
         {hayApi && orden.id && (orden.estatus === "completada" || orden.estatus === "liquidada") && <FacturaOrden ordenId={orden.id} />}
 

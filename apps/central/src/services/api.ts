@@ -183,6 +183,8 @@ export type FacturaApi = {
   id: string; orden: string; estatus: "pendiente" | "timbrada" | "cancelando" | "cancelada" | "error"; uuid_sat: string; rfc: string; razon_social: string;
   metodo_sat: string; forma_pago_sat: string; mes_fiscal: string; es_prueba: boolean; error: string; creado_en: string;
 };
+export type PagoCreditoApi = { id: string; monto: string; fecha_pago: string; referencia: string; creado_en: string };
+export type PagosCreditoApi = { total: string; pagado: string; saldo: string; pagada: boolean; pagada_en: string | null; pagos: PagoCreditoApi[] };
 export type SolicitudFacturaApi = { rfc?: string; razon_social: string; codigo_postal: string; regimen_fiscal: string; uso_cfdi: string };
 
 export type FiscalApi = { clave_prod_serv: string; clave_unidad: string; precio_incluye_iva: boolean };
@@ -263,6 +265,9 @@ export const apiCentral = {
     peticion<PortalExpedienteApi>(`/portal/ordenes/${id}/${folioOficio ? `?folio_oficio=${encodeURIComponent(folioOficio)}` : ""}`),
   portalCsv: (q: URLSearchParams) => descargarBlob(`/portal/ordenes/exportar/?${q.toString()}`),
   facturas: (orden: string) => peticion<FacturaApi[]>(`/ordenes/${orden}/facturas/`),
+  pagosCredito: (orden: string) => peticion<PagosCreditoApi>(`/ordenes/${orden}/pagos-credito/`),
+  registrarPagoCredito: (orden: string, d: { monto: string; fecha_pago: string; referencia: string }) =>
+    peticion<PagoCreditoApi & Omit<PagosCreditoApi, "pagos">>(`/ordenes/${orden}/pagos-credito/`, { cuerpo: d }),
   pedirFactura: (orden: string, d: SolicitudFacturaApi) => peticion<FacturaApi>(`/ordenes/${orden}/factura/`, { cuerpo: d }),
   cancelarFactura: (id: string, motivo: string, sustitucion?: string) =>
     peticion<FacturaApi>(`/facturas/${id}/cancelar/`, { cuerpo: { motivo, ...(sustitucion?.trim() ? { sustitucion: sustitucion.trim() } : {}) } }),
