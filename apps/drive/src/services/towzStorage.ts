@@ -295,6 +295,7 @@ export const db = {
       return lista[0];
     },
     async listarPorOrganizacion(organizacionId: string): Promise<Usuario[]> {
+      if (hayApi) return (await apiDrive.socioOperadores()) as Usuario[];
       if (hayBackend) return api<Usuario[]>(`/usuarios?organizacion_id=${organizacionId}`);
       return usuariosLocal.porIndice("organizacion_id", organizacionId);
     },
@@ -306,6 +307,7 @@ export const db = {
 
   unidades: {
     async listarPorOrganizacion(organizacionId: string): Promise<UnidadFlotilla[]> {
+      if (hayApi) return (await apiDrive.socioUnidades()) as UnidadFlotilla[];
       if (hayBackend) return api<UnidadFlotilla[]>(`/unidades?organizacion_id=${organizacionId}`);
       return unidadesLocal.porIndice("organizacion_id", organizacionId);
     },
@@ -351,6 +353,7 @@ export const db = {
       return ordenesLocal.porIndice("operador_id", operadorId);
     },
     async listarPorUnidades(unidadIds: string[]): Promise<Orden[]> {
+      if (hayApi) return (await apiDrive.socioOrdenes(unidadIds)) as Orden[];
       if (hayBackend) return api<Orden[]>(`/ordenes?unidad_ids=${unidadIds.join(",")}`);
       const todas = await ordenesLocal.listar();
       return todas.filter((o) => o.unidad_id && unidadIds.includes(o.unidad_id));
@@ -448,7 +451,13 @@ export const db = {
 
   /* Catálogos (solo lectura operativa; los administra Central) */
   catalogos: {
-    organizaciones: crudLocal<Organizacion>("organizaciones"),
+    organizaciones: {
+      ...crudLocal<Organizacion>("organizaciones"),
+      async obtener(id: string): Promise<Organizacion | undefined> {
+        if (hayApi) { try { return (await apiDrive.socioOrganizacion()) as Organizacion; } catch { return undefined; } }
+        return crudLocal<Organizacion>("organizaciones").obtener(id);
+      },
+    },
     vehiculos: crudLocal<VehiculoMaestro>("vehiculos_maestro"),
     tarifas: crudLocal<UnidadTarifa>("catalogo_unidades_tarifas"),
     auxilioVial: crudLocal<ConceptoAuxilioVial>("conceptos_auxilio_vial"),

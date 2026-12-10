@@ -1,3 +1,4 @@
+import { hayApi } from "../../services/api";
 import { useState, useCallback } from "react";
 import type { Usuario, Organizacion } from "../../types/towzSchema";
 import { auth, db } from "../../services/towzStorage";
@@ -51,6 +52,7 @@ export default function PerfilContratos({
   const [avatarUrl, setAvatarUrl] = useState(usuario.avatar_url ?? "");
 
   const subirFotoSocio = useCallback(async () => {
+    if (hayApi) return; // la foto del perfil se cambia desde Central
     const dataUrl = await seleccionarFoto(480);
     if (!dataUrl) return;
     const actualizado = { ...usuario, avatar_url: dataUrl };

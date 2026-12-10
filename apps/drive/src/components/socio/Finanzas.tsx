@@ -1,3 +1,4 @@
+import { hayApi } from "../../services/api";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import type { Orden, Organizacion, Usuario, UnidadFlotilla } from "../../types/towzSchema";
 import { db } from "../../services/towzStorage";
@@ -310,7 +311,7 @@ export default function Finanzas({
                       <TableCell>{estatusBadge(o.payout_estatus)}</TableCell>
                       {!organizacion?.payout_dispersion_auto && (
                         <TableCell>
-                          {o.payout_estatus !== "dispersado" && (
+                          {!hayApi && o.payout_estatus !== "dispersado" && (
                             <Button
                               size="sm"
                               variant="outline"

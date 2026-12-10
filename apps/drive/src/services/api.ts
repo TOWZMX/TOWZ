@@ -150,6 +150,11 @@ export const apiDrive = {
     ls.del("towz_cola_offline"); // lo pendiente es de la sesión que se cierra; no debe salir con otra cuenta
   },
   misUnidades: () => peticion<UnidadApi[]>("/unidades/mis-unidades/"),
+  /* Portal del socio de flotilla (solo lectura): su organización, unidades, operadores y órdenes */
+  socioOrganizacion: () => peticion<unknown>("/socio/organizacion/"),
+  socioUnidades: () => peticion<unknown[]>("/socio/unidades/"),
+  socioOperadores: () => peticion<unknown[]>("/socio/operadores/"),
+  socioOrdenes: (unidades: string[] = []) => peticion<unknown[]>(`/socio/ordenes/${unidades.length ? `?unidades=${unidades.join(",")}` : ""}`),
   /** Documentos vencidos, por vencer o sin fecha de los operadores y unidades de la flotilla del socio */
   documentosSocio: () => peticion<{ aviso_dias: number; bloqueo_activo: boolean; documentos: (DocumentoAviso & { tipo: "operador" | "unidad"; sujeto: string; sujeto_id: string })[] }>("/unidades/documentos-socio/"),
   estatusUnidad: (unidad: string, estatus_operativo: string) =>

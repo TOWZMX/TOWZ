@@ -3,6 +3,7 @@ import type { Usuario, UnidadFlotilla, Organizacion } from "../../types/towzSche
 import { db, realtime, registrarCredencialLocal, hayBackend } from "../../services/towzStorage";
 import { formatTituloTowz } from "../../utils/formato";
 import { seleccionarFoto } from "../../utils/foto";
+import { hayApi } from "../../services/api";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -118,6 +119,7 @@ export default function UnidadesOperadores({
 
   const asignarOperador = useCallback(
     async (unidadId: string, operadorId: string | null) => {
+      if (hayApi) return; // con el servidor, las asignaciones se hacen en TOWZ Central
       const unidad = unidades.find((u) => u.id === unidadId);
       if (!unidad) return;
       if (operadorId) {
@@ -137,6 +139,7 @@ export default function UnidadesOperadores({
   /* FOTO OBLIGATORIA de unidad y de operador (se sube aquí en local; con
      backend la captura es parte del alta en TOWZ Central) */
   const subirFotoUnidad = useCallback(async (u: UnidadFlotilla) => {
+    if (hayApi) return;
     const dataUrl = await seleccionarFoto(640);
     if (!dataUrl) return;
     await db.unidades.guardar({ ...u, foto_url: dataUrl });
@@ -144,6 +147,7 @@ export default function UnidadesOperadores({
   }, [onActualizarUnidades]);
 
   const subirFotoOperador = useCallback(async (op: Usuario) => {
+    if (hayApi) return;
     const dataUrl = await seleccionarFoto(480);
     if (!dataUrl) return;
     await db.usuarios.guardar({ ...op, avatar_url: dataUrl });
@@ -270,6 +274,9 @@ export default function UnidadesOperadores({
       <h2 className="text-xl font-bold text-white">
         {formatTituloTowz("unidades y operadores")}
       </h2>
+      {hayApi && (
+        <p className="text-xs text-neutral-400 -mt-1">Aquí ves tu flotilla en tiempo real. Para dar de alta o cambiar unidades, operadores y asignaciones, escribe a TOWZ Central.</p>
+      )}
 
       {/* Mis Unidades */}
       <Card className="rounded-2xl border border-neutral-800 bg-neutral-900/95">
@@ -311,6 +318,7 @@ export default function UnidadesOperadores({
                       <td className="py-3 pr-4">
                         <button
                           onClick={() => void subirFotoUnidad(u)}
+                          disabled={hayApi}
                           title={u.foto_url ? "Cambiar foto de la unidad" : "Foto OBLIGATORIA — toca para subirla"}
                           className={`relative block size-11 rounded-xl overflow-hidden border transition ${
                             u.foto_url ? "border-neutral-700" : "border-amber-500/60 border-dashed"
@@ -342,6 +350,7 @@ export default function UnidadesOperadores({
                       <td className="py-3">
                         <Select
                           value={u.operador_actual_id ?? "__ninguno__"}
+                          disabled={hayApi}
                           onValueChange={(v) => asignarOperador(u.id, v === "__ninguno__" ? null : v)}
                         >
                           <SelectTrigger className="bg-neutral-950 border-neutral-800 text-white h-8 w-[160px] text-xs">
@@ -409,6 +418,7 @@ export default function UnidadesOperadores({
                   <div className="flex items-center gap-4">
                     <button
                       onClick={() => void subirFotoOperador(op)}
+                      disabled={hayApi}
                       title={op.avatar_url ? "Cambiar foto del operador" : "Foto OBLIGATORIA — toca para subirla"}
                       className={`relative shrink-0 size-16 rounded-full overflow-hidden flex items-center justify-center font-bold text-2xl transition border-2 ${
                         op.avatar_url
