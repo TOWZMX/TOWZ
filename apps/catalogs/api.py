@@ -103,6 +103,7 @@ class CondicionesSerializer(serializers.Serializer):
     fin_semana = serializers.DictField(required=False)
     festivo = serializers.DictField(required=False)
     recargo_efectivo_pct = Pct(required=False)
+    payout_dia_semana = serializers.IntegerField(min_value=0, max_value=6, required=False)  # weekly owner payouts, Monday = 0
 
 
 class FinSemanaSerializer(serializers.Serializer):
@@ -129,6 +130,7 @@ def _condiciones_json():
         "fin_semana": {"activo": c.fin_semana_activo, "pct": str(c.fin_semana_pct), "inicio": _hhmm(c.fin_semana_inicio), "fin": _hhmm(c.fin_semana_fin)},
         "festivo": {"activo": c.festivo_activo, "pct": str(c.festivo_pct)},
         "recargo_efectivo_pct": str(c.recargo_efectivo_pct),
+        "payout_dia_semana": c.payout_dia_semana,
     }
 
 
@@ -166,6 +168,8 @@ class CondicionesView(APIView):
             cfg.festivo_activo, cfg.festivo_pct = festivo["activo"], festivo["pct"]
         if "recargo_efectivo_pct" in d:
             cfg.recargo_efectivo_pct = d["recargo_efectivo_pct"]
+        if "payout_dia_semana" in d:
+            cfg.payout_dia_semana = d["payout_dia_semana"]
         cfg.save()
         if "ventanas" in d:
             ids = {v["id"] for v in d["ventanas"] if v.get("id")}

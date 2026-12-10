@@ -69,6 +69,7 @@ class EstatusPagoSocio(models.TextChoices):
     PROGRAMADO = "programado"
     DISPERSADO = "dispersado"
     FALLIDO = "fallido"
+    RETENIDO = "retenido"  # held: the owner has no CLABE yet. Released by itself once one is saved.
 
 
 class PagoSocio(UUIDModel):
@@ -82,7 +83,7 @@ class PagoSocio(UUIDModel):
     monto_neto = models.DecimalField(max_digits=12, decimal_places=2)
     estatus = models.CharField(max_length=12, choices=EstatusPagoSocio.choices, default=EstatusPagoSocio.PENDIENTE)
     conekta_referencia = models.CharField(max_length=80, blank=True)
-    clabe_destino = models.CharField(max_length=18)  # snapshot
+    clabe_destino = models.CharField(max_length=18, blank=True)  # snapshot; empty while the payout is held
 
     class Meta:
         constraints = [

@@ -154,6 +154,8 @@ class Orden(UUIDModel):
     conekta_order_id = models.CharField(max_length=80, blank=True)
     monto_capturado = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     monto_reembolsado = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    # A chargeback or dispute is open on the card payment: the trip stays out of the weekly payout until Central reviews it.
+    en_disputa = models.BooleanField(default=False)
     # What to do with the held card amount ({"accion": "capturar"|"liberar", "monto": "..."}), until Conekta confirms it.
     pago_pendiente = models.JSONField(null=True, blank=True)
     pago_error = models.CharField(max_length=100, blank=True)

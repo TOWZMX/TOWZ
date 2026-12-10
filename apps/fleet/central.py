@@ -48,7 +48,7 @@ class CentralCuentasEfectivoView(APIView):
             out.append({
                 "organizacion": str(org.pk), "nombre": org.nombre_comercial, "saldo": str(saldo), "limite": str(limite),
                 "usado_pct": str((saldo / limite * 100).quantize(Decimal("0.1"))) if limite else "0.0",
-                "efectivo_suspendido": org.efectivo_suspendido,
+                "efectivo_suspendido": org.efectivo_suspendido, "bloqueo_manual": org.bloqueo_manual,
                 "movimientos": [{"tipo": m.tipo, "monto": str(m.monto), "folio": (m.orden.folio_global if m.orden_id else "") or "",
                                  "fecha": m.creado_en} for m in recientes],
             })

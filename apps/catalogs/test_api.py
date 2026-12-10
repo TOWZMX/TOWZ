@@ -43,7 +43,7 @@ class CostosTests(PanelBase):
 class CondicionesTests(PanelBase):
     def test_read_shape_and_defaults(self):
         j = self.adm.get("/api/central/condiciones/").json()
-        self.assertEqual(set(j), {"ventanas", "fin_semana", "festivo", "recargo_efectivo_pct"})
+        self.assertEqual(set(j), {"ventanas", "fin_semana", "festivo", "recargo_efectivo_pct", "payout_dia_semana"})
         self.assertEqual(set(j["fin_semana"]), {"activo", "pct", "inicio", "fin"})
         self.assertTrue(all(set(v) == {"id", "tipo", "desde", "hasta", "pct", "activo"} for v in j["ventanas"]))
 

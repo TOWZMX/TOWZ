@@ -8,6 +8,7 @@ urlpatterns = [
     path("pagos-socios/<uuid:pk>/dispersado/", views.MarcarDispersadoView.as_view(), name="pagos-socios-dispersado"),
     path("pagos-socios/<uuid:pk>/fallido/", views.MarcarFallidoView.as_view(), name="pagos-socios-fallido"),
     path("central/cuentas-efectivo/liquidar/", views.LiquidarEfectivoView.as_view(), name="cuentas-efectivo-liquidar"),
+    path("central/cuentas-efectivo/bloqueo/", views.BloqueoEfectivoView.as_view(), name="cuentas-efectivo-bloqueo"),
     path("ordenes/<uuid:pk>/factura/", views_cfdi.FacturarOrdenView.as_view(), name="orden-factura"),
     path("ordenes/<uuid:pk>/facturas/", views_cfdi.FacturasDeOrdenView.as_view(), name="orden-facturas"),
     path("facturas/<uuid:pk>/archivo/<str:tipo>/", views_cfdi.ArchivoFacturaView.as_view(), name="factura-archivo"),

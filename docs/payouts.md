@@ -1,6 +1,6 @@
 # Weekly owner payouts
 
-Built 9 Dec 2026. Backend only: Central has no screen for this yet.
+Built 9 Dec 2026, updated the same day with the manager's answers. Central has a Pagos tab for this.
 
 ## What gets paid
 A card trip puts the money in TOWZ's Conekta account, so TOWZ owes the fleet owner their share
@@ -10,22 +10,33 @@ opposite: the owner holds the cash and owes TOWZ (see the running cash account).
 Each week, per fleet owner, we add up the owner's card trips and net them against what they owe in cash.
 
 A trip is included when all of these hold:
-- completed, paid by card, and the payment is `capturado`;
+- paid by card and the payment is `capturado`, and it is either **completed**, or **cancelled with a cancellation
+  fee that was really charged** (`monto_capturado > 0`). The fee is shared like any other charge: 75% owner,
+  23% TOWZ, 2% API reserve, on the amount captured (not on the price). The split is saved on the order when the
+  payout is created;
 - not yet in a payout (`payout_estatus = pendiente`, no `pago_socio`);
 - finished before the end of the period (Monterrey time), so a trip missed earlier is caught up next week;
-- never refunded (see "Decisions").
+- never refunded, and not in dispute (`en_disputa`, see "Rules").
+
+Credit trips (government, insurers, companies) are never part of the card payout: they are collected from the
+organization. There is no "paid by the organization" marker yet, so they stay out until that exists.
 
 ## Period
-`ConfiguracionGlobal.payout_dia_semana` (0 = Monday, editable in admin). A run covers the full week
+`ConfiguracionGlobal.payout_dia_semana` (0 = Monday). The superuser changes it in Central's Control Panel,
+Costos y condiciones, "Pago semanal a socios" (`PUT /api/central/condiciones/` with `payout_dia_semana` 0 to 6). A run covers the full week
 before the most recent payout day: run on Monday 14 Dec and it covers Mon 7 to Sun 13 Dec.
 
 ## Netting
 `compensacion = min(bruto, saldo de efectivo)`; `neto = bruto - compensacion`.
-- Positive neto: a `PagoSocio` in `pendiente`, to be sent by SPEI to the owner's CLABE.
+- Positive neto: a `PagoSocio` in `pendiente`, to be sent by SPEI to the owner's CLABE. If the owner has no
+  CLABE yet, it is created `retenido` ("Retenido por falta de CLABE"): the money is not lost track of and the
+  cash offset is already applied. It cannot be marked paid or failed while held. It becomes `pendiente`
+  by itself the moment a CLABE is saved on the organization (a signal), or at the start of the next run.
 - neto = 0 (the debt was bigger): the payout is created already `dispersado` with the reference
   `compensado_con_efectivo`. Nothing is transferred, and the rest of the debt stays on the account.
 - The offset is recorded as a `compensacion_payout` movement (negative) in the cash account.
-- If the balance falls back under the cash limit, cash is switched back on for that owner.
+- If the balance falls back under the cash limit, cash is switched back on for that owner, **unless an admin blocked
+  cash by hand** (`bloqueo_manual`): that block stays until an admin lifts it.
 
 ## Endpoints (all under /api/)
 | Call | Who | What |
@@ -35,6 +46,7 @@ before the most recent payout day: run on Monday 14 Dec and it covers Mon 7 to S
 | `POST pagos-socios/<id>/dispersado/` | admin, superusuario | body `{referencia}` (the SPEI tracking key); marks the trips `dispersado` |
 | `POST pagos-socios/<id>/fallido/` | admin, superusuario | body `{motivo}`; the trips stay `programado`; can still be marked dispersado later |
 | `POST central/cuentas-efectivo/liquidar/` | admin, superusuario | body `{organizacion, monto, nota?}`; the owner deposits cash, lowering the balance |
+| `POST central/cuentas-efectivo/bloqueo/` | admin, superusuario | body `{organizacion, bloqueado, nota?}`; `true` blocks cash by hand, `false` lifts that block (cash resumes only if the balance is also under the limit) |
 
 Errors carry a stable `codigo`, as elsewhere.
 
@@ -49,15 +61,20 @@ Running it twice for the same period does nothing the second time, so a cron tha
 4. Give it the same variables as the backend (use Railway variable references to the backend service, or copy `DATABASE_URL`, `SECRET_KEY` and the rest).
 5. The service starts, runs the command and stops. Each run shows in its Deployments logs. In Central, **Pagos** then lists the new payouts as "Por enviar", ready for the SPEI transfer and its tracking key.
 
-A Monday run creates the payouts but moves no money: someone still sends the transfer and records the key. Owners without a CLABE and refunded trips are listed in the run's log and in the Pagos tab, not paid.
+A Monday run creates the payouts but moves no money: someone still sends the transfer and records the key. Held payouts (no CLABE) and refunded or disputed trips are listed in the run's log and in the Pagos tab.
 
-## Decisions to confirm with the manager
-1. **Refunded card trips** are left out and counted as "en revisión" in the summary, for someone to look at by hand.
-2. **Cancellation fees** are not paid out. **Credit trips** (government, insurers, companies) are not paid out here either.
-3. **Operators with their own CLABE** (`payout_dispersion_auto`) are not handled: the whole share goes to the owner.
-4. **An owner without a CLABE** is skipped while money is due, with nothing created. The summary says "sin_clabe".
-5. **Sending the money is manual** for now: someone makes the SPEI transfer and enters its reference. Conekta
-   can send SPEI payouts only once it enables that for the account; until then this is the safe path.
-6. **Cash suspension lifts by itself** when the balance returns under the limit. That also lifts a manual
-   suspension by an admin. Say so if a manual one should stay on.
-7. **Payout day** is set to Monday; confirm it.
+## Rules (9 Dec 2026 answers)
+- **Refunded or disputed trips** (`monto_reembolsado > 0` or `en_disputa`) stay out and count as "en revisión" until Central reviews them. Clearing `en_disputa` lets the next run pick the trip up. Nothing sets `en_disputa` yet: the Conekta webhook only writes a `contracargo` audit entry. Setting the flag there is the one line left, in `apps/payments/service.py`.
+- **Cancellation fees that were collected** are paid out, with the 75/23/2 split.
+- **Credit trips** are excluded.
+- **No CLABE**: held, released automatically (see Netting).
+- **The whole owner share** goes to the owner. `Organizacion.payout_dispersion_auto` is the switch for paying the operators' part directly. That is **not built**: `payouts.dispersar_automatico` is a stub that records `dispersion_automatica_no_disponible` in the audit log and leaves the payout `pendiente` for the manual transfer. When Conekta's third-party payouts are enabled, that function is the one place to call the API.
+- **A manual cash block stays on.** An admin blocks with `POST central/cuentas-efectivo/bloqueo/` (or by ticking "efectivo suspendido" in Django admin, which sets `bloqueo_manual` too). Paying the balance or a payout offset never lifts it. Lifting it is also an admin action. Both are audited (`efectivo_bloqueado_manual`, `efectivo_desbloqueado_manual`).
+- **Payout day** is a Panel setting, default Monday.
+- **Manual SPEI with a tracking key** stays as it is.
+
+## Still open
+1. **Credit trips** need a "paid by the organization" marker before they can be paid out.
+2. **Operators with their own CLABE**: needs their CLABEs stored and Conekta's third-party payouts.
+3. **Sending the money is manual** until Conekta enables SPEI payouts for the account.
+4. **`en_disputa`** is never set by the webhook yet (see Rules).

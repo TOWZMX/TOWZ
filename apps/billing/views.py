@@ -32,6 +32,7 @@ def _pago_json(p: PagoSocio) -> dict:
         "monto_bruto": str(p.monto_bruto), "compensacion_efectivo": str(p.compensacion_efectivo), "monto_neto": str(p.monto_neto),
         "estatus": p.estatus, "referencia": p.conekta_referencia, "clabe_destino": _enmascarar(p.clabe_destino),
         "ordenes": p.ordenes.count(), "creado_en": p.creado_en,
+        "retenido_sin_clabe": p.estatus == "retenido",
     }
 
 
@@ -144,4 +145,28 @@ class LiquidarEfectivoView(APIView):
         except ReglaDeNegocio as e:
             return _regla(e)
         org = Organizacion.objects.get(pk=d["organizacion"])
-        return Response({"saldo": str(saldo_efectivo(org)), "efectivo_suspendido": org.efectivo_suspendido})
+        return Response({"saldo": str(saldo_efectivo(org)), "efectivo_suspendido": org.efectivo_suspendido, "bloqueo_manual": org.bloqueo_manual})
+
+
+class BloqueoEfectivoSerializer(serializers.Serializer):
+    organizacion = serializers.UUIDField()
+    bloqueado = serializers.BooleanField()
+    nota = serializers.CharField(max_length=200, allow_blank=True, default="")
+
+
+class BloqueoEfectivoView(APIView):
+    """An admin switches cash off for a fleet by hand (`bloqueado: true`) or lifts that block (`false`).
+    A manual block is not lifted by the owner paying its balance: only this call lifts it."""
+
+    permission_classes = [EsAdminOSuperior]
+
+    @extend_schema(request=BloqueoEfectivoSerializer, responses={200: None})
+    def post(self, request):
+        s = BloqueoEfectivoSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        if not Organizacion.objects.filter(pk=d["organizacion"], tipo_entidad="flotilla").exists():
+            return Response({"codigo": "organizacion_no_existe"}, status=404)
+        fn = payouts.bloquear_efectivo if d["bloqueado"] else payouts.desbloquear_efectivo
+        org = fn(d["organizacion"], request.user, d["nota"])
+        return Response({"efectivo_suspendido": org.efectivo_suspendido, "bloqueo_manual": org.bloqueo_manual, "saldo": str(saldo_efectivo(org))})

@@ -9,6 +9,17 @@ bank), then marks it as paid with the transfer reference. When Conekta's SPEI pa
 the transfer changes; the amounts, the netting and the audit trail stay as they are.
 
 Safe to run again: a payout is unique per owner and period, and an order can be in at most one payout.
+
+Rules from the 9 Dec 2026 answers:
+- Card trips that were completed, and the cancellation fees that were really charged to a card, go in the payout. A cancellation
+  fee is split 75/23/2 like any other charge.
+- Trips with a refund or an open dispute (`en_disputa`) stay out until Central reviews them. Credit trips (government, insurers,
+  companies) stay out: they are collected from the organization, not from a card.
+- An owner without a CLABE does not lose the money: the payout is created as `retenido` and is released (becomes `pendiente`)
+  the moment a CLABE is saved, or on the next run.
+- The whole owner share goes to the owner. Paying the operators directly (`payout_dispersion_auto`) is not built: see
+  `dispersar_automatico`.
+- A cash block set by an admin (`bloqueo_manual`) is never lifted by the balance coming down.
 """
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
@@ -22,7 +33,7 @@ from apps.accounts.models import Organizacion, RolUsuario, TipoEntidad, Usuario
 from apps.audit.service import registrar
 from apps.catalogs.models import ConfiguracionGlobal
 from apps.orders.models import EstatusOrden, EstatusPago, MetodoPago, Orden
-from apps.orders.pricing import q
+from apps.orders.pricing import calcular_reparto, q
 from apps.orders.services import ReglaDeNegocio, limite_efectivo, saldo_efectivo
 
 from .models import EstatusPagoSocio, MovimientoCuentaCorriente, PagoSocio, TipoMovimiento
@@ -43,24 +54,45 @@ def _limite_superior(fin: date) -> datetime:
     return timezone.make_aware(datetime.combine(fin + timedelta(days=1), time.min))
 
 
-def ordenes_elegibles(org: Organizacion, fin: date):
-    """Completed card trips of this owner, fully paid and never refunded, not yet in any payout, finished by the end of the period.
-
-    Trips from earlier weeks that were missed (a capture that was retried late) are picked up here too."""
+def _base_pagable(org: Organizacion, fin: date):
+    """Card trips of this owner that were really charged, are not in any payout yet and ended by the end of the period:
+    completed trips, and cancelled trips where a cancellation fee was captured."""
     return Orden.objects.filter(
-        Q(monto_reembolsado__isnull=True) | Q(monto_reembolsado=0),
-        organizacion_socio=org, estatus=EstatusOrden.COMPLETADA, metodo_pago=MetodoPago.CONEKTA_TARJETA,
-        estatus_pago=EstatusPago.CAPTURADO, payout_estatus="pendiente", pago_socio__isnull=True,
-        ts_fin__lt=_limite_superior(fin), payout_socio_monto__isnull=False,
+        organizacion_socio=org, metodo_pago=MetodoPago.CONEKTA_TARJETA, estatus_pago=EstatusPago.CAPTURADO,
+        payout_estatus="pendiente", pago_socio__isnull=True, ts_fin__lt=_limite_superior(fin),
+    ).filter(
+        Q(estatus=EstatusOrden.COMPLETADA, payout_socio_monto__isnull=False)
+        | Q(estatus=EstatusOrden.CANCELADA, monto_capturado__gt=0)
     )
+
+
+def ordenes_elegibles(org: Organizacion, fin: date):
+    """Payable trips without a refund or an open dispute. Trips from earlier weeks that were missed (a capture that was
+    retried late) are picked up here too."""
+    return _base_pagable(org, fin).filter(Q(monto_reembolsado__isnull=True) | Q(monto_reembolsado=0), en_disputa=False)
 
 
 def ordenes_para_revision(org: Organizacion, fin: date):
-    """Card trips that were refunded (in part or in full): left out of the payout until someone decides what the owner is owed."""
-    return Orden.objects.filter(
-        organizacion_socio=org, estatus=EstatusOrden.COMPLETADA, metodo_pago=MetodoPago.CONEKTA_TARJETA,
-        payout_estatus="pendiente", pago_socio__isnull=True, ts_fin__lt=_limite_superior(fin), monto_reembolsado__gt=0,
-    )
+    """Payable trips that were refunded (in part or in full) or are in dispute: left out of the payout until someone decides
+    what the owner is owed."""
+    return _base_pagable(org, fin).filter(Q(monto_reembolsado__gt=0) | Q(en_disputa=True))
+
+
+def monto_para_socio(orden: Orden) -> Decimal:
+    """What this trip adds to the owner's payout. A completed trip uses the split stored at the handshake. A cancelled one
+    only the fee that was really captured, split with the same percentages."""
+    if orden.estatus == EstatusOrden.CANCELADA:
+        return calcular_reparto(orden.monto_capturado).socio
+    return orden.payout_socio_monto
+
+
+def _fijar_reparto_de_cancelada(orden: Orden):
+    """Store the split of the captured fee on a cancelled order, so its record shows what was really shared."""
+    org = orden.organizacion_socio
+    r = calcular_reparto(orden.monto_capturado, None, getattr(org, "payout_operador_tipo", ""), getattr(org, "payout_operador_valor", None))
+    orden.payout_socio_monto, orden.payout_towz_monto = r.socio, r.towz
+    orden.payout_api_monto, orden.payout_operador_monto = r.api, r.operador
+    orden.save(update_fields=["payout_socio_monto", "payout_towz_monto", "payout_api_monto", "payout_operador_monto"])
 
 
 @dataclass
@@ -72,7 +104,7 @@ class ResultadoOrg:
     neto: Decimal = CERO
     ordenes: int = 0
     en_revision: int = 0
-    resultado: str = ""  # creado | simulado | ya_existia | sin_ordenes | sin_clabe
+    resultado: str = ""  # creado | simulado | ya_existia | sin_ordenes | retenido_sin_clabe
     pago_id: str = ""
 
 
@@ -85,11 +117,66 @@ class Resumen:
 
 
 def levantar_suspension_si_corresponde(org: Organizacion):
-    """Cash trips resume once the owner's balance is back under the credit limit."""
+    """Cash trips resume once the owner's balance is back under the credit limit.
+    A block that an admin set by hand stays on: only an admin lifts it."""
+    if org.bloqueo_manual:
+        return
     if org.efectivo_suspendido and saldo_efectivo(org) <= limite_efectivo(org):
         org.efectivo_suspendido = False
         org.save(update_fields=["efectivo_suspendido"])
         registrar(None, "sistema", "efectivo_reanudado_por_saldo", organizacion=str(org.pk), saldo=str(saldo_efectivo(org)))
+
+
+def bloquear_efectivo(org_id, admin, nota: str = "") -> Organizacion:
+    """An admin switches cash off for a fleet. Paying the balance never lifts it."""
+    with transaction.atomic():
+        org = Organizacion.objects.select_for_update().get(pk=org_id)
+        org.bloqueo_manual = org.efectivo_suspendido = True
+        org.save(update_fields=["bloqueo_manual", "efectivo_suspendido"])
+        registrar(admin, "central", "efectivo_bloqueado_manual", organizacion=str(org.pk), nota=(nota or "")[:200])
+    return org
+
+
+def desbloquear_efectivo(org_id, admin, nota: str = "") -> Organizacion:
+    """An admin lifts the manual block. Cash resumes only if the balance is also under the credit limit; otherwise the
+    ordinary limit block stays and clears when the owner pays."""
+    with transaction.atomic():
+        org = Organizacion.objects.select_for_update().get(pk=org_id)
+        org.bloqueo_manual = False
+        org.efectivo_suspendido = saldo_efectivo(org) > limite_efectivo(org)
+        org.save(update_fields=["bloqueo_manual", "efectivo_suspendido"])
+        registrar(admin, "central", "efectivo_desbloqueado_manual", organizacion=str(org.pk), nota=(nota or "")[:200],
+                  sigue_suspendido=org.efectivo_suspendido)
+    return org
+
+
+def dispersar_automatico(pago: PagoSocio) -> bool:
+    """STUB. Automatic SPEI through Conekta (and the operators' own share when the owner has `payout_dispersion_auto`)
+    is not enabled on the account yet. It records that the owner asked for it and returns False, so the payout stays
+    `pendiente` for the manual transfer. When Conekta enables it, this is the one place to call its API."""
+    registrar(None, "sistema", "dispersion_automatica_no_disponible", organizacion=str(pago.organizacion_id), pago=str(pago.pk))
+    return False
+
+
+def liberar_retenidos(organizacion: Organizacion | None = None, admin=None) -> int:
+    """Payouts held for lack of a CLABE become `pendiente` as soon as the owner has one. Returns how many were released."""
+    qs = PagoSocio.objects.filter(estatus=EstatusPagoSocio.RETENIDO).exclude(organizacion__clabe_interbancaria="").select_related("organizacion")
+    if organizacion:
+        qs = qs.filter(organizacion=organizacion)
+    liberados = 0
+    for pago_id in list(qs.values_list("pk", flat=True)):
+        with transaction.atomic():
+            pago = PagoSocio.objects.select_for_update().select_related("organizacion").get(pk=pago_id)
+            clabe = pago.organizacion.clabe_interbancaria
+            if pago.estatus != EstatusPagoSocio.RETENIDO or not clabe:
+                continue
+            pago.estatus, pago.clabe_destino = EstatusPagoSocio.PENDIENTE, clabe
+            pago.save(update_fields=["estatus", "clabe_destino"])
+            registrar(admin, "central" if admin else "sistema", "pago_socio_liberado", organizacion=str(pago.organizacion_id), neto=str(pago.monto_neto))
+            if pago.organizacion.payout_dispersion_auto:
+                dispersar_automatico(pago)
+            liberados += 1
+    return liberados
 
 
 def generar(fecha: date | None = None, simular: bool = False, organizacion: Organizacion | None = None, admin=None) -> Resumen:
@@ -98,6 +185,8 @@ def generar(fecha: date | None = None, simular: bool = False, organizacion: Orga
     cfg = ConfiguracionGlobal.actual()
     inicio, fin = periodo_para(fecha, cfg.payout_dia_semana)
     resumen = Resumen(inicio, fin, simular)
+    if not simular:
+        liberar_retenidos(organizacion, admin)
     orgs = Organizacion.objects.filter(tipo_entidad=TipoEntidad.FLOTILLA, activo=True)
     if organizacion:
         orgs = orgs.filter(pk=organizacion.pk)
@@ -121,22 +210,23 @@ def _generar_org(org: Organizacion, inicio: date, fin: date, simular: bool, admi
         if not ordenes:
             r.resultado = "sin_ordenes"
             return r
-        bruto = q(sum((o.payout_socio_monto for o in ordenes), CERO))
+        bruto = q(sum((monto_para_socio(o) for o in ordenes), CERO))
         saldo = saldo_efectivo(org)
         compensacion = min(bruto, max(saldo, CERO))
         neto = q(bruto - compensacion)
         r.bruto, r.compensacion, r.neto = bruto, compensacion, neto
-        if neto > 0 and not org.clabe_interbancaria:
-            r.resultado = "sin_clabe"  # nothing is created or offset until the owner has a CLABE
-            return r
+        sin_clabe = neto > 0 and not org.clabe_interbancaria
         if simular:
-            r.resultado = "simulado"
+            r.resultado = "retenido_sin_clabe" if sin_clabe else "simulado"
             return r
+        if neto <= 0:
+            estatus = EstatusPagoSocio.DISPERSADO
+        else:
+            estatus = EstatusPagoSocio.RETENIDO if sin_clabe else EstatusPagoSocio.PENDIENTE
         pago = PagoSocio.objects.create(
             organizacion=org, periodo_inicio=inicio, periodo_fin=fin, monto_bruto=bruto, compensacion_efectivo=compensacion,
-            monto_neto=neto, clabe_destino=org.clabe_interbancaria,
-            estatus=EstatusPagoSocio.PENDIENTE if neto > 0 else EstatusPagoSocio.DISPERSADO,
-            conekta_referencia="" if neto > 0 else "compensado_con_efectivo",
+            monto_neto=neto, clabe_destino=org.clabe_interbancaria if neto > 0 and not sin_clabe else "",
+            estatus=estatus, conekta_referencia="compensado_con_efectivo" if neto <= 0 else "",
         )
         if compensacion > 0:
             MovimientoCuentaCorriente.objects.create(
@@ -144,12 +234,19 @@ def _generar_org(org: Organizacion, inicio: date, fin: date, simular: bool, admi
                 nota=f"Pago semanal {inicio} a {fin}",
             )
             levantar_suspension_si_corresponde(org)
+        for o in ordenes:
+            if o.estatus == EstatusOrden.CANCELADA:
+                _fijar_reparto_de_cancelada(o)
         Orden.objects.filter(pk__in=[o.pk for o in ordenes]).update(
             pago_socio=pago, payout_estatus="programado" if neto > 0 else "dispersado",
         )
         registrar(admin, "central" if admin else "sistema", "pago_socio_generado", organizacion=str(org.pk),
                   periodo=f"{inicio}..{fin}", bruto=str(bruto), compensacion=str(compensacion), neto=str(neto), ordenes=len(ordenes))
-        r.resultado, r.pago_id = "creado", str(pago.pk)
+        r.resultado, r.pago_id = "retenido_sin_clabe" if sin_clabe else "creado", str(pago.pk)
+        if sin_clabe:
+            registrar(admin, "central" if admin else "sistema", "pago_socio_retenido_sin_clabe", organizacion=str(org.pk), neto=str(neto))
+        elif neto > 0 and org.payout_dispersion_auto:
+            transaction.on_commit(lambda: dispersar_automatico(pago))
     return r
 
 
@@ -170,6 +267,8 @@ def marcar_dispersado(pago_id, admin, referencia: str) -> PagoSocio:
         pago = PagoSocio.objects.select_for_update().get(pk=pago_id)
         if pago.estatus == EstatusPagoSocio.DISPERSADO:
             raise ReglaDeNegocio("pago_ya_dispersado", 409)
+        if pago.estatus == EstatusPagoSocio.RETENIDO:
+            raise ReglaDeNegocio("pago_retenido_sin_clabe", 409)
         pago.estatus, pago.conekta_referencia = EstatusPagoSocio.DISPERSADO, referencia[:80]
         pago.save(update_fields=["estatus", "conekta_referencia"])
         pago.ordenes.update(payout_estatus="dispersado")
@@ -184,6 +283,8 @@ def marcar_fallido(pago_id, admin, motivo: str) -> PagoSocio:
         pago = PagoSocio.objects.select_for_update().get(pk=pago_id)
         if pago.estatus == EstatusPagoSocio.DISPERSADO:
             raise ReglaDeNegocio("pago_ya_dispersado", 409)
+        if pago.estatus == EstatusPagoSocio.RETENIDO:
+            raise ReglaDeNegocio("pago_retenido_sin_clabe", 409)
         pago.estatus = EstatusPagoSocio.FALLIDO
         pago.save(update_fields=["estatus"])
         registrar(admin, "central", "pago_socio_fallido", organizacion=str(pago.organizacion_id), neto=str(pago.monto_neto), motivo=(motivo or "")[:200])

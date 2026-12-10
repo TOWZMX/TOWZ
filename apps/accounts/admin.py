@@ -6,9 +6,15 @@ from .models import Organizacion, Usuario
 
 @admin.register(Organizacion)
 class OrganizacionAdmin(admin.ModelAdmin):
-    list_display = ("nombre_comercial", "tipo_entidad", "rfc", "metodo_pago_autorizado", "efectivo_suspendido", "activo")
-    list_filter = ("tipo_entidad", "activo", "efectivo_suspendido")
+    list_display = ("nombre_comercial", "tipo_entidad", "rfc", "metodo_pago_autorizado", "efectivo_suspendido", "bloqueo_manual", "activo")
+    list_filter = ("tipo_entidad", "activo", "efectivo_suspendido", "bloqueo_manual")
     search_fields = ("nombre_comercial", "razon_social", "rfc")
+
+    def save_model(self, request, obj, form, change):
+        # Switching cash off or on by hand here is a manual block: the balance coming down does not lift it.
+        if change and "efectivo_suspendido" in form.changed_data:
+            obj.bloqueo_manual = obj.efectivo_suspendido
+        super().save_model(request, obj, form, change)
 
 
 @admin.register(Usuario)

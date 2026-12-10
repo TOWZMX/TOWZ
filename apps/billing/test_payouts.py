@@ -137,15 +137,111 @@ class GenerarTests(TestCase):
         from apps.orders.services import saldo_efectivo
         self.assertEqual(saldo_efectivo(self.org), D("325.00"))
 
-    def test_an_owner_without_clabe_is_skipped_and_nothing_is_offset(self):
+    def test_an_owner_without_clabe_is_held_not_skipped(self):
         self.org.clabe_interbancaria = ""
         self.org.save()
         MovimientoCuentaCorriente.objects.create(organizacion=self.org, tipo=TipoMovimiento.COBRO_EFECTIVO, monto=D("100.00"))
         o = orden(self.m, date(2026, 12, 9))
-        r = payouts.generar(HOY).organizaciones[0]
-        self.assertEqual((r.resultado, PagoSocio.objects.count(), MovimientoCuentaCorriente.objects.count()), ("sin_clabe", 0, 1))
+        sim = payouts.generar(HOY, simular=True).organizaciones[0]
+        self.assertEqual((sim.resultado, PagoSocio.objects.count()), ("retenido_sin_clabe", 0))
+        r = payouts.generar(HOY, admin=self.admin).organizaciones[0]
+        self.assertEqual((r.resultado, r.neto), ("retenido_sin_clabe", D("575.00")))
+        p = PagoSocio.objects.get()
+        self.assertEqual((p.estatus, p.clabe_destino, p.monto_neto), (EstatusPagoSocio.RETENIDO, "", D("575.00")))
         o.refresh_from_db()
-        self.assertIsNone(o.pago_socio_id)
+        self.assertEqual((o.pago_socio_id, o.payout_estatus), (p.pk, "programado"))  # the money is not lost track of
+        self.assertTrue(AuditoriaLog.objects.filter(accion="pago_socio_retenido_sin_clabe").exists())
+
+    def test_a_held_payout_is_released_when_the_clabe_is_saved(self):
+        self.org.clabe_interbancaria = ""
+        self.org.save()
+        orden(self.m, date(2026, 12, 9))
+        payouts.generar(HOY)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.org.clabe_interbancaria = CLABE
+            self.org.save()
+        p = PagoSocio.objects.get()
+        self.assertEqual((p.estatus, p.clabe_destino), (EstatusPagoSocio.PENDIENTE, CLABE))
+        self.assertTrue(AuditoriaLog.objects.filter(accion="pago_socio_liberado").exists())
+
+    def test_a_held_payout_is_also_released_by_the_next_run(self):
+        self.org.clabe_interbancaria = ""
+        self.org.save()
+        orden(self.m, date(2026, 12, 9))
+        payouts.generar(HOY)
+        Organizacion.objects.filter(pk=self.org.pk).update(clabe_interbancaria=CLABE)  # no signal on update()
+        r = payouts.generar(HOY).organizaciones[0]
+        self.assertEqual(r.resultado, "ya_existia")
+        self.assertEqual(PagoSocio.objects.get().estatus, EstatusPagoSocio.PENDIENTE)
+
+    def test_a_held_payout_cannot_be_marked_paid_or_failed(self):
+        self.org.clabe_interbancaria = ""
+        self.org.save()
+        orden(self.m, date(2026, 12, 9))
+        payouts.generar(HOY)
+        p = PagoSocio.objects.get()
+        for fn, arg in ((payouts.marcar_dispersado, "SPEI1"), (payouts.marcar_fallido, "x")):
+            with self.assertRaises(payouts.ReglaDeNegocio) as ctx:
+                fn(p.pk, self.admin, arg)
+            self.assertEqual(ctx.exception.codigo, "pago_retenido_sin_clabe")
+
+    def test_collected_cancellation_fees_are_paid_out_with_the_75_23_2_split(self):
+        fee = orden(self.m, date(2026, 12, 9), total="900.00", estatus=EstatusOrden.CANCELADA, monto_capturado=D("200.00"),
+                    cancelacion_cargo=D("200.00"), payout_socio_monto=D("675.00"), payout_towz_monto=D("207.00"), payout_api_monto=D("18.00"))
+        r = payouts.generar(HOY).organizaciones[0]
+        self.assertEqual((r.ordenes, r.bruto), (1, D("150.00")))   # 75% of the 200 charged, not of the 900 price
+        fee.refresh_from_db()
+        self.assertEqual((fee.payout_socio_monto, fee.payout_towz_monto, fee.payout_api_monto), (D("150.00"), D("46.00"), D("4.00")))
+
+    def test_cancellations_without_a_charge_or_before_an_owner_are_not_paid(self):
+        orden(self.m, date(2026, 12, 9), estatus=EstatusOrden.CANCELADA, pago="liberado", monto_capturado=None)
+        orden(self.m, date(2026, 12, 9), estatus=EstatusOrden.CANCELADA, organizacion_socio=None, payout_socio_monto=None)
+        self.assertEqual(payouts.generar(HOY).organizaciones[0].resultado, "sin_ordenes")
+
+    def test_a_refunded_cancellation_fee_waits_for_review(self):
+        orden(self.m, date(2026, 12, 9), estatus=EstatusOrden.CANCELADA, monto_capturado=D("200.00"), monto_reembolsado=D("50.00"))
+        r = payouts.generar(HOY).organizaciones[0]
+        self.assertEqual((r.ordenes, r.en_revision), (0, 1))
+
+    def test_trips_in_dispute_wait_for_review(self):
+        ok = orden(self.m, date(2026, 12, 9))
+        disputa = orden(self.m, date(2026, 12, 9), en_disputa=True)
+        r = payouts.generar(HOY).organizaciones[0]
+        self.assertEqual((r.ordenes, r.en_revision, r.bruto), (1, 1, D("675.00")))
+        disputa.refresh_from_db()
+        self.assertIsNone(disputa.pago_socio_id)
+        disputa.en_disputa = False
+        disputa.save()
+        # settled: the next week's run picks it up
+        r2 = payouts.generar(HOY + timedelta(days=7)).organizaciones[0]
+        self.assertEqual((r2.ordenes, r2.bruto), (1, D("675.00")))
+
+    def test_credit_trips_are_not_paid_out(self):
+        orden(self.m, date(2026, 12, 9), metodo="credito_ppd", pago="sin_pago")
+        self.assertEqual(payouts.generar(HOY).organizaciones[0].resultado, "sin_ordenes")
+
+    def test_the_whole_owner_share_is_paid_to_the_owner(self):
+        o = orden(self.m, date(2026, 12, 9))  # the operator's 270 is inside the owner's 675
+        self.assertEqual(payouts.generar(HOY).organizaciones[0].neto, D("675.00"))
+        self.assertGreater(o.payout_operador_monto, 0)
+
+    def test_automatic_dispersion_is_a_stub_that_leaves_the_payout_for_the_manual_transfer(self):
+        self.org.payout_dispersion_auto = True
+        self.org.save()
+        orden(self.m, date(2026, 12, 9))
+        with self.captureOnCommitCallbacks(execute=True):
+            payouts.generar(HOY)
+        self.assertEqual(PagoSocio.objects.get().estatus, EstatusPagoSocio.PENDIENTE)
+        self.assertTrue(AuditoriaLog.objects.filter(accion="dispersion_automatica_no_disponible").exists())
+
+    def test_the_payout_day_is_read_from_the_settings(self):
+        cfg = ConfiguracionGlobal.actual()
+        cfg.payout_dia_semana = 4  # Friday
+        cfg.save()
+        orden(self.m, date(2026, 12, 12))
+        r = payouts.generar(date(2026, 12, 18))
+        self.assertEqual((r.periodo_inicio, r.periodo_fin), (date(2026, 12, 11), date(2026, 12, 17)))
+        self.assertEqual(r.organizaciones[0].ordenes, 1)
 
     def test_each_owner_is_paid_for_their_own_trips_only(self):
         otro = Mundo(sufijo="2", org=Organizacion.objects.create(tipo_entidad="flotilla", nombre_comercial="Flota 2", razon_social="F", rfc="ABC010101AB2", clabe_interbancaria=CLABE))
@@ -331,3 +427,79 @@ class SemillaDemoTests(TestCase):
         with mock.patch.dict("os.environ", {"DEMO_SEED": "false"}):
             with self.assertRaises(Exception):
                 call_command("reset_demo", "--confirmar", stdout=StringIO())
+
+
+class BloqueoManualTests(TestCase):
+    def setUp(self):
+        self.m = Mundo()
+        self.org = self.m.org
+        self.admin = usuario("admin2@x.com", RolUsuario.ADMIN)
+        self.limite = ConfiguracionGlobal.actual().limite_credito_efectivo
+
+    def _deuda(self, monto):
+        MovimientoCuentaCorriente.objects.create(organizacion=self.org, tipo=TipoMovimiento.COBRO_EFECTIVO, monto=D(monto))
+
+    def test_paying_the_balance_does_not_lift_a_manual_block(self):
+        self._deuda(self.limite + D("100.00"))
+        payouts.bloquear_efectivo(self.org.pk, self.admin, "adeuda documentos")
+        payouts.liquidar(self.org.pk, D("100.00") + self.limite, self.admin)  # balance far under the limit
+        self.org.refresh_from_db()
+        self.assertTrue(self.org.efectivo_suspendido and self.org.bloqueo_manual)
+
+    def test_a_payout_offset_does_not_lift_a_manual_block_either(self):
+        self.org.clabe_interbancaria = CLABE
+        self.org.save()
+        self._deuda("100.00")
+        payouts.bloquear_efectivo(self.org.pk, self.admin)
+        orden(self.m, date(2026, 12, 9))
+        payouts.generar(HOY)
+        self.org.refresh_from_db()
+        self.assertTrue(self.org.efectivo_suspendido)
+
+    def test_an_admin_lifts_it_and_cash_resumes_if_the_balance_is_under_the_limit(self):
+        payouts.bloquear_efectivo(self.org.pk, self.admin)
+        org = payouts.desbloquear_efectivo(self.org.pk, self.admin, "ya entregó")
+        self.assertFalse(org.efectivo_suspendido or org.bloqueo_manual)
+        self.assertEqual([a.accion for a in AuditoriaLog.objects.order_by("ts")][-2:], ["efectivo_bloqueado_manual", "efectivo_desbloqueado_manual"])
+
+    def test_lifting_the_manual_block_keeps_the_limit_block_when_the_balance_is_still_over(self):
+        self._deuda(self.limite + D("100.00"))
+        payouts.bloquear_efectivo(self.org.pk, self.admin)
+        org = payouts.desbloquear_efectivo(self.org.pk, self.admin)
+        self.assertEqual((org.bloqueo_manual, org.efectivo_suspendido), (False, True))
+        payouts.liquidar(self.org.pk, D("200.00"), self.admin)  # now an ordinary limit block: paying lifts it
+        self.org.refresh_from_db()
+        self.assertFalse(self.org.efectivo_suspendido)
+
+    def test_the_endpoint_blocks_and_unblocks_and_only_admins_can(self):
+        url = "/api/central/cuentas-efectivo/bloqueo/"
+        c = usuario("cli@x.com", RolUsuario.CLIENTE)
+        self.assertEqual(api(c).post(url, {"organizacion": str(self.org.pk), "bloqueado": True}, format="json").status_code, 403)
+        r = api(self.admin).post(url, {"organizacion": str(self.org.pk), "bloqueado": True, "nota": "x"}, format="json")
+        self.assertEqual((r.status_code, r.data["bloqueo_manual"], r.data["efectivo_suspendido"]), (200, True, True))
+        r = api(self.admin).post(url, {"organizacion": str(self.org.pk), "bloqueado": False}, format="json")
+        self.assertEqual((r.data["bloqueo_manual"], r.data["efectivo_suspendido"]), (False, False))
+        self.assertEqual(api(self.admin).post(url, {"organizacion": "00000000-0000-0000-0000-000000000000", "bloqueado": True}, format="json").status_code, 404)
+
+    def test_switching_cash_off_in_django_admin_is_a_manual_block(self):
+        from django.contrib import admin as dj
+        from django.test import RequestFactory
+        from apps.accounts.admin import OrganizacionAdmin
+
+        ma = OrganizacionAdmin(Organizacion, dj.site)
+        class F:  # the bit of a ModelForm that save_model reads
+            changed_data = ["efectivo_suspendido"]
+        self.org.efectivo_suspendido = True
+        ma.save_model(RequestFactory().post("/"), self.org, F(), True)
+        self.org.refresh_from_db()
+        self.assertTrue(self.org.bloqueo_manual)
+
+    def test_the_panel_reads_and_changes_the_payout_day(self):
+        root = usuario("root@x.com", RolUsuario.SUPERUSUARIO)
+        self.assertEqual(api(root).get("/api/central/condiciones/").data["payout_dia_semana"], 0)
+        r = api(root).put("/api/central/condiciones/", {"payout_dia_semana": 3}, format="json")
+        self.assertEqual((r.status_code, r.data["payout_dia_semana"]), (200, 3))
+        self.assertEqual(ConfiguracionGlobal.actual().payout_dia_semana, 3)
+        self.assertEqual(api(root).put("/api/central/condiciones/", {"payout_dia_semana": 7}, format="json").status_code, 400)
+        admin = usuario("a3@x.com", RolUsuario.ADMIN)
+        self.assertEqual(api(admin).put("/api/central/condiciones/", {"payout_dia_semana": 2}, format="json").status_code, 403)
