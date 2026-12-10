@@ -115,6 +115,7 @@ export type OrdenApi = {
   id: string; folio_global: string | null; estatus: string; tipo_unidad: string; total_final: string; metodo_pago: string;
   estatus_pago: string; share_token: string; origen_lat: string; origen_lng: string;
   cancelacion_cargo: string | null; calificacion_estrellas: number | null; busqueda_agotada: boolean;
+  origen_direccion?: string; destino_direccion?: string; destino_lat?: string; destino_lng?: string; distancia_estimada_km?: string | null;
   operador_info: { nombre_pila: string; avatar_url: string } | null;
   unidad_info: { placas: string; marca_modelo_anio: string; numero_economico: string; lat: number | null; lng: number | null } | null;
 };
@@ -151,6 +152,8 @@ export const api = {
   guardarTarjeta: (token: string) => peticion<TarjetaGuardada>("/pagos/tarjetas/", { cuerpo: { token } }),
   borrarTarjeta: (id: number) => peticion<null>(`/pagos/tarjetas/${id}/`, { metodo: "DELETE" }),
   orden: (id: string) => peticion<OrdenApi>(`/ordenes/${id}/`),
+  /** Mis órdenes (el servidor ya filtra por cliente): sirve para recuperar el viaje en curso al abrir la app */
+  ordenesMias: () => peticion<OrdenApi[]>("/ordenes/"),
   historial: () => peticion<ViajeHistorialApi[]>("/ordenes/"),
   facturasDeViaje: (id: string) => peticion<FacturaViajeApi[]>(`/ordenes/${id}/facturas/`),
   pedirFactura: (id: string, d: DatosFacturaApi) => peticion<FacturaViajeApi>(`/ordenes/${id}/factura/`, { cuerpo: d }),

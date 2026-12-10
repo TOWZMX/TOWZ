@@ -352,6 +352,12 @@ export const db = {
       if (hayBackend) return api<Orden[]>(`/ordenes?operador_id=${operadorId}`);
       return ordenesLocal.porIndice("operador_id", operadorId);
     },
+    /** El servicio que este operador tiene a medias (aceptado y sin concluir), con su estatus real; sirve para retomarlo al reabrir la app */
+    async activaDeOperador(): Promise<Orden | undefined> {
+      if (!hayApi) return undefined;
+      const o = (await apiDrive.ordenes()).find(x => ["asignada", "en_origen", "maniobra", "en_traslado", "descenso"].includes(x.estatus));
+      return o ? ({ ...ordenDesdeOferta(o), estatus: o.estatus } as Orden) : undefined;
+    },
     async listarPorUnidades(unidadIds: string[]): Promise<Orden[]> {
       if (hayApi) return (await apiDrive.socioOrdenes(unidadIds)) as Orden[];
       if (hayBackend) return api<Orden[]>(`/ordenes?unidad_ids=${unidadIds.join(",")}`);
@@ -572,6 +578,8 @@ export async function bootstrapSuperusuario(): Promise<boolean> {
 }
 
 export const auth = {
+  /** Con una sesión guardada (VITE_API_URL): trae la cuenta del servidor, sin contraseña */
+  async restaurar(): Promise<Usuario> { return usuarioDesdeApi(await apiDrive.yo()); },
   /** Valida correo+contraseña y devuelve el Usuario del contrato.
       Lanza Error con mensaje en español para la UI. */
   async login(correo: string, password: string): Promise<Usuario> {

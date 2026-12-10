@@ -479,7 +479,28 @@ export default function Home() {
         nombre: `${u.nombre_pila} ${u.apellidos}`.trim(), rfc: u.rfc_facturacion || null };
       setCuenta(datos); localStorage.setItem("towz_cuenta_datos", JSON.stringify(datos));
       if (datos.rfc) setRfc(datos.rfc);
-      setSesion(true); setStep("permiso");
+      setSesion(true);
+      /* Viaje en curso: si el cliente cerró o recargó la app a medias, el servidor sigue con la orden; se reconstruye la
+         pantalla (origen, destino, ruta, precio) desde ella y se vuelve a la búsqueda o al seguimiento */
+      void (async () => {
+        try {
+          const act = (await api.ordenesMias()).find(o => ["buscando", "asignada", "en_origen", "maniobra", "en_traslado", "descenso"].includes(o.estatus));
+          if (act && act.destino_lat && act.destino_lng) {
+            const a = { lat: Number(act.origen_lat), lng: Number(act.origen_lng), texto: act.origen_direccion ?? "" };
+            const b = { lat: Number(act.destino_lat), lng: Number(act.destino_lng), texto: act.destino_direccion ?? "" };
+            const rt = await fetchRuta(a, b);
+            if (!vivo) return;
+            setTipo(act.tipo_unidad); setOrigen(a); setDestino(b); setRuta(rt);
+            setOrdenActivaId(act.id); setOrdenServidor(act);
+            if (act.estatus !== "buscando" && act.unidad_info?.lat != null && act.unidad_info?.lng != null) {
+              void fetchRuta({ lat: act.unidad_info.lat, lng: act.unidad_info.lng }, a).then(r => { if (vivo) setRutaChofer(r); });
+            }
+            setStep(act.estatus === "buscando" ? "busqueda" : "tracking");
+            return;
+          }
+        } catch { /* sin red o sin viaje: se sigue al flujo normal */ }
+        if (vivo) setStep("permiso");
+      })();
     }).catch(() => { if (!vivo) return; tokens.borrar(); setStep("login"); });
     return () => { vivo = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

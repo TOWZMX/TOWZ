@@ -141,6 +141,8 @@ export const apiDrive = {
     window.dispatchEvent(new Event("towz:sesion-iniciada")); // pushNativo.ts registra el teléfono para notificaciones
     return j.usuario;
   },
+  /** Datos de la cuenta con la sesión guardada (para volver a entrar sin pedir la contraseña) */
+  yo: () => peticion<UsuarioApi>("/auth/me/"),
   async logout() {
     const refresh = tokens.refresh;
     const tp = ls.get("towz_push_token"); // este teléfono deja de recibir avisos de esta cuenta

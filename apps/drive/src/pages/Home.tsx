@@ -8,7 +8,7 @@ import { useChat, chipsParaFase } from "../utils/chatComun";
 import { beepLlegada, beepNotificacion } from "../utils/vozNavegacion";
 import { iniciarNotificaciones, notificar } from "../utils/notificaciones";
 import { AGENCIAS_NL, CORRALONES_PRIVADOS, MUNICIPIOS_NL, DEPENDENCIAS_GOBIERNO, ASEGURADORAS_NL, COLORES, RAZONES, RAZONES_CANCELACION } from "../data/listasCentral";
-import { apiDrive, hayApi, esDocumentosVencidos, mensajeDocumentosVencidos, textoDocumento } from "../services/api";
+import { apiDrive, hayApi, tokens, esDocumentosVencidos, mensajeDocumentosVencidos, textoDocumento } from "../services/api";
 import { db, auth, realtime, validarSchema, leerCentralCfg, guardarSesion, API_URL, bootstrapSuperusuario, haySuperusuarioEnv, cargarBootstrapRuntime } from "../services/towzStorage";
 import { esNativo, iniciarGpsNativo } from "../services/gpsNativo";
 /* ⚠ SEED DEMO ***TEMPORAL*** — borrar import + llamada al terminar la revisión
@@ -1028,11 +1028,8 @@ export default function Home() {
     if (viajeActivo && !viaje && paso !== "mapa" && paso !== "splash" && paso !== "login") irConCrossfade("mapa");
   }, [viajeActivo, viaje, paso]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* Contenido por paso (el crossfade monta la saliente debajo de la entrante) */
-  const pantalla = (p: Paso) => {
-    switch (p) {
-      case "splash": return <Splash onListo={() => irConCrossfade("login")} />;
-      case "login": return <Login onEntrar={(u, unidadesOperador, passwordUsada) => {
+  /* Entrada ya validada (login o sesión guardada): fija la cuenta y lleva al portal o al mapa según el rol */
+  const alEntrar = (u: Usuario, unidadesOperador: UnidadFlotilla[], passwordUsada?: string) => {
         setUsuario(u);
         setUnidades(unidadesOperador);
         guardarSesion({
@@ -1051,7 +1048,30 @@ export default function Home() {
            verificación completa del portal (su rol operativo vive en Central) */
         if (u.rol === "socio_flotilla" || u.rol === "superusuario") { setModoSocio(true); return; }
         irConCrossfade("mapa"); // MODO B (operador en campo)
-      }} />;
+  };
+  /* Al abrir la app con una sesión guardada no se pide la contraseña: se recupera la cuenta y, si el operador dejó un servicio
+     a medias, se retoma donde iba (lo que capturó en pantalla y no se había enviado se vuelve a capturar) */
+  const restaurarSesion = async () => {
+    if (!hayApi || !tokens.hay) { irConCrossfade("login"); return; }
+    try {
+      const u = await auth.restaurar();
+      const unidadesOperador = (u.rol === "operador" || u.rol === "socio_flotilla") ? await db.unidades.listarPorOperador(u.id).catch(() => []) : [];
+      alEntrar(u, unidadesOperador);
+      if (u.rol !== "operador") return;
+      const orden = await db.ordenes.activaDeOperador().catch(() => undefined);
+      if (!orden) return;
+      const nombre = (orden as unknown as { cliente_info?: { nombre_pila?: string } }).cliente_info?.nombre_pila ?? "";
+      setViaje(viajeDesdeOrden(orden, nombre));
+      setRutaOrigen(null); setRutaServicio(null);
+      irConCrossfade(orden.estatus === "maniobra" ? "maniobra" : orden.estatus === "en_traslado" ? "navDestino" : orden.estatus === "descenso" ? "descenso" : "navOrigen");
+    } catch { tokens.borrar(); irConCrossfade("login"); }
+  };
+
+  /* Contenido por paso (el crossfade monta la saliente debajo de la entrante) */
+  const pantalla = (p: Paso) => {
+    switch (p) {
+      case "splash": return <Splash onListo={() => { void restaurarSesion(); }} />;
+      case "login": return <Login onEntrar={alEntrar} />;
       case "mapa": return <MapaPrincipal posicion={posicion} disponible={disponible} setDisponible={async (v) => {
         /* Documentos vencidos: el servidor niega Disponible; aquí se avisa y se vuelve a No Disponible */
         if (v && unidad?.bloqueada_por_documentos) { setAvisoCancelacion(mensajeDocumentosVencidos(null)); return; }
