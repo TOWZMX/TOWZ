@@ -9,7 +9,7 @@ from apps.orders.models import EstatusOrden, Orden
 
 from . import documentos
 from . import serializers as sz
-from .models import EstatusUnidad, UbicacionPing, UnidadFlotilla
+from .models import ConfiguracionDocumentos, EstatusUnidad, UbicacionPing, UnidadFlotilla
 
 EsOperador = rol_requerido(RolUsuario.OPERADOR, RolUsuario.SOCIO_FLOTILLA)
 EN_SERVICIO = (EstatusUnidad.EN_RUTA_ORIGEN, EstatusUnidad.EN_MANIOBRA, EstatusUnidad.EN_RUTA_DESTINO)
@@ -75,3 +75,36 @@ class EstatusUnidadView(APIView):
             u.estatus_operativo = s.validated_data["estatus_operativo"]
             u.save(update_fields=["estatus_operativo"])
         return Response(sz.UnidadSerializer(u).data)
+
+
+class DocumentosSocioView(APIView):
+    """A fleet owner's own picture of document health: its operators' licenses and its units' documents that are expired,
+    expiring soon or missing, worst first. Only its own organization is ever shown.
+
+    `?estado=` takes a comma list of vencido, por_vencer, sin_fecha, vigente (default: vencido,por_vencer,sin_fecha).
+    """
+
+    permission_classes = [rol_requerido(RolUsuario.SOCIO_FLOTILLA)]
+
+    @extend_schema(responses={200: None})
+    def get(self, request):
+        org = request.user.organizacion_id
+        if not org:
+            return Response({"aviso_dias": 0, "bloqueo_activo": False, "documentos": []})
+        cfg = ConfiguracionDocumentos.actual()
+        pedidos = {e for e in (request.query_params.get("estado") or "vencido,por_vencer,sin_fecha").split(",") if e}
+        unidades = list(UnidadFlotilla.objects.filter(activo=True, organizacion_id=org).select_related("operador_actual"))
+        operadores = {u.operador_actual_id: u.operador_actual for u in unidades if u.operador_actual_id}
+        operadores.setdefault(request.user.pk, request.user) if request.user.es_operador_activo else None
+        filas = []
+        if cfg.revisar_licencia:
+            for o in operadores.values():
+                d = documentos.documentos_de(o, None, cfg=cfg)[0]
+                filas.append({**d, "tipo": "operador", "sujeto": f"{o.nombre_pila} {o.apellidos}".strip(), "sujeto_id": str(o.pk)})
+        for u in unidades:
+            for d in documentos.documentos_de(None, u, cfg=cfg):
+                filas.append({**d, "tipo": "unidad", "sujeto": f"{u.numero_economico} ({u.placas})", "sujeto_id": str(u.pk)})
+        orden = {"vencido": 0, "por_vencer": 1, "sin_fecha": 2, "vigente": 3}
+        filas = [f for f in filas if f["estado"] in pedidos]
+        filas.sort(key=lambda f: (orden[f["estado"]], f["dias"] if f["dias"] is not None else 10**6))
+        return Response({"aviso_dias": cfg.aviso_dias, "bloqueo_activo": cfg.bloqueo_activo, "documentos": documentos.detalle_para_api(filas)})

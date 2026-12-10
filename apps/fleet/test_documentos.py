@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.test import TestCase
+from rest_framework.test import APIClient
 from django.utils import timezone
 
 from apps.accounts.models import RolUsuario
@@ -150,3 +151,48 @@ class CentralDocumentosTests(TestCase):
 
     def test_only_staff(self):
         self.assertEqual(api(self.m.op).get("/api/central/documentos/").status_code, 403)
+
+
+class DocumentosSocioTests(TestCase):
+    """A fleet owner sees the document health of its own operators and units, and nobody else's."""
+
+    def setUp(self):
+        self.m = Mundo()
+        self.socio = usuario("socio@x.com", RolUsuario.SOCIO_FLOTILLA, organizacion=self.m.org)
+        self.m.op.apellidos = "Ramírez"
+        self.m.op.licencia_vigencia = hoy() - timedelta(days=5)
+        self.m.op.save()
+        self.m.unidad.poliza_vigencia = hoy() + timedelta(days=7)
+        self.m.unidad.tarjeta_circulacion_vigencia = hoy() + timedelta(days=500)
+        self.m.unidad.save()
+        self.otra = Mundo("9")  # another fleet with its own expired license
+        self.otra.op.licencia_vigencia = hoy() - timedelta(days=30)
+        self.otra.op.save()
+
+    def get(self, qs="", u=None):
+        return api(u or self.socio).get("/api/unidades/documentos-socio/" + qs)
+
+    def test_lists_only_its_own_problems_worst_first(self):
+        r = self.get()
+        self.assertEqual(r.status_code, 200)
+        d = r.json()["documentos"]
+        self.assertEqual([(x["documento"], x["estado"]) for x in d], [("licencia", "vencido"), ("poliza", "por_vencer")])
+        self.assertEqual({x["sujeto"] for x in d}, {"Op1 Ramírez", "E1 (PL-1)"})
+
+    def test_a_missing_date_is_listed_by_default(self):
+        self.m.unidad.tarjeta_circulacion_vigencia = None
+        self.m.unidad.save()
+        self.assertIn(("tarjeta_circulacion", "sin_fecha"), [(x["documento"], x["estado"]) for x in self.get().json()["documentos"]])
+
+    def test_filter_by_state(self):
+        d = self.get("?estado=vigente").json()["documentos"]
+        self.assertEqual([x["documento"] for x in d], ["tarjeta_circulacion"])
+
+    def test_only_fleet_owners(self):
+        self.assertEqual(self.get(u=self.m.op).status_code, 403)
+        self.assertEqual(self.get(u=usuario("adm@x.com", RolUsuario.ADMIN)).status_code, 403)
+        self.assertEqual(APIClient().get("/api/unidades/documentos-socio/").status_code, 401)
+
+    def test_an_owner_without_an_organization_sees_nothing(self):
+        sin = usuario("sin@x.com", RolUsuario.SOCIO_FLOTILLA)
+        self.assertEqual(self.get(u=sin).json()["documentos"], [])
