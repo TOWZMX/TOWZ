@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { api, ApiError, tokens, EVENTO_SESION_EXPIRADA, hayApi } from "../services/api";
-import type { OrdenApi } from "../services/api";
+import type { OrdenApi, TarjetaGuardada } from "../services/api";
 import { MapPin, Navigation, Clock, Share2, Star, ChevronLeft, ChevronRight, Truck, CheckCircle2, Crosshair, Search, FileText, Radar, Loader2, Car, Tractor, TrainFront, BadgeCheck, CreditCard, Banknote, Pencil, History, AlertTriangle, X, ClipboardList, Camera, PenLine, UserRound, Mail, Lock, Eye, EyeOff, Building2, Landmark, ShieldCheck, Route as IconoRuta } from "lucide-react";
 import MapView from "../components/MapView";
 import type { LatLng } from "../components/MapView";
@@ -37,6 +37,16 @@ function metodoPagoApi(): "efectivo" | "conekta_tarjeta" {
   const guardado = (localStorage.getItem("towz_metodo_pago") || "efectivo") as "tarjeta" | "paypal" | "efectivo";
   return guardado === "tarjeta" && metodoPagoActivo("tarjeta") ? "conekta_tarjeta" : "efectivo";
 }
+/* Tarjetas guardadas: nunca se muestra el número, solo marca y últimos 4 */
+type PagoElegido = { tarjetaId: number } | { token: string; guardar: boolean };
+const MARCAS_TARJETA: Record<string, string> = { visa: "Visa", mastercard: "Mastercard", amex: "American Express", american_express: "American Express" };
+const nombreTarjeta = (t: TarjetaGuardada) => `${MARCAS_TARJETA[t.marca] ?? "Tarjeta"} •••• ${t.ultimos4}`;
+const venceTarjeta = (t: TarjetaGuardada) => (t.exp_mes && t.exp_anio ? `${String(t.exp_mes).padStart(2, "0")}/${String(t.exp_anio).slice(-2)}` : "");
+const tarjetaVencida = (t: TarjetaGuardada) => {
+  if (!t.exp_mes || !t.exp_anio) return false;
+  const hoy = new Date();
+  return t.exp_anio < hoy.getFullYear() || (t.exp_anio === hoy.getFullYear() && t.exp_mes < hoy.getMonth() + 1);
+};
 const mensajeError = (e: unknown) => {
   const c = e instanceof ApiError ? e.codigo : "";
   return ({
@@ -50,6 +60,9 @@ const mensajeError = (e: unknown) => {
     pagos_no_disponibles: "El pago con tarjeta no está disponible por ahora. Paga en efectivo o inténtalo en unos minutos.",
     pagos_no_configurados: "El pago con tarjeta no está disponible por ahora. Paga en efectivo.",
     token_tarjeta_requerido: "Escribe los datos de tu tarjeta para continuar.",
+    tarjeta_no_existe: "Esa tarjeta ya no está guardada. Elige otra o agrega una nueva.",
+    limite_de_tarjetas: "Ya tienes 5 tarjetas guardadas. Quita una para agregar otra.",
+    tarjeta_no_permitida: "Esta cuenta no puede guardar tarjetas.",
   } as Record<string, string>)[c] || "No pudimos completar la operación. Inténtalo de nuevo.";
 };
 const BTN = "w-full h-14 rounded-xl font-bold text-lg flex items-center justify-center gap-2 active:scale-[0.98] transition";
@@ -483,9 +496,10 @@ export default function Home() {
   // (las notificaciones push llegan después; el sondeo es el respaldo)
   const [ordenServidor, setOrdenServidor] = useState<OrdenApi | null>(null);
   // Pago con tarjeta: al solicitar el servicio se pide la tarjeta y se obtiene un token de un solo uso
-  const [pidiendoTarjeta, setPidiendoTarjeta] = useState<{ ok: (t: string) => void; cancelar: () => void } | null>(null);
-  const pedirTokenTarjeta = () => new Promise<string | null>(res =>
-    setPidiendoTarjeta({ ok: t => { setPidiendoTarjeta(null); res(t); }, cancelar: () => { setPidiendoTarjeta(null); res(null); } }));
+  // (una tarjeta guardada elegida, o una nueva: token de un solo uso, que opcionalmente se guarda)
+  const [pidiendoTarjeta, setPidiendoTarjeta] = useState<{ ok: (p: PagoElegido) => void; cancelar: () => void } | null>(null);
+  const pedirPagoTarjeta = () => new Promise<PagoElegido | null>(res =>
+    setPidiendoTarjeta({ ok: p => { setPidiendoTarjeta(null); res(p); }, cancelar: () => { setPidiendoTarjeta(null); res(null); } }));
   // Con la sesión iniciada, el servidor dice si hoy se puede pagar con tarjeta (enciende "Crédito o Débito")
   useEffect(() => { if (step === "permiso" || step === "mapa") void sincronizarPagos(); }, [step]);
   useEffect(() => {
@@ -563,11 +577,11 @@ export default function Home() {
                     if (!origen || !destino || !ruta || quote.total <= 0) return;
                     try {
                       setErrorCotizar("");
-                      let tokenTarjeta: string | undefined;
+                      let pagoTarjeta: PagoElegido | undefined;
                       if (metodoPagoApi() === "conekta_tarjeta") {
-                        const t = await pedirTokenTarjeta();
-                        if (!t) return; // el cliente cerró la ventana de la tarjeta
-                        tokenTarjeta = t;
+                        const p = await pedirPagoTarjeta();
+                        if (!p) return; // el cliente cerró la ventana de la tarjeta
+                        pagoTarjeta = p;
                       }
                       // El servidor calcula el precio, valida el método de pago y crea la orden
                       const orden = await api.crearOrden({
@@ -575,7 +589,8 @@ export default function Home() {
                         origen_direccion: origen.texto.slice(0, 300), origen_lat: origen.lat.toFixed(6), origen_lng: origen.lng.toFixed(6),
                         destino_direccion: destino.texto.slice(0, 300), destino_lat: destino.lat.toFixed(6), destino_lng: destino.lng.toFixed(6),
                         destino_tipo: "particular",
-                        ...(tokenTarjeta ? { token_tarjeta: tokenTarjeta } : {}),
+                        ...(pagoTarjeta && "tarjetaId" in pagoTarjeta ? { tarjeta_id: pagoTarjeta.tarjetaId } : {}),
+                        ...(pagoTarjeta && "token" in pagoTarjeta ? { token_tarjeta: pagoTarjeta.token, ...(pagoTarjeta.guardar ? { guardar_tarjeta: true } : {}) } : {}),
                       });
                       setOrdenActivaId(orden.id); setOrdenServidor(orden);
                       try { localStorage.setItem("towz_viaje_activo", JSON.stringify({ ordenId: orden.id, step: "busqueda", ts: Date.now() })); } catch { /* */ }
@@ -604,7 +619,7 @@ export default function Home() {
                   rutaActiva={rutaChofer} rutaViaje={ruta} orden={ordenServidor} />
               </div>
             )}
-            {pidiendoTarjeta && <VentanaTarjeta onCerrar={pidiendoTarjeta.cancelar} onToken={pidiendoTarjeta.ok} />}
+            {pidiendoTarjeta && <ElegirTarjeta onCerrar={pidiendoTarjeta.cancelar} onElegir={pidiendoTarjeta.ok} />}
             {/* v11: ventana flotante del CHAT con el conductor (anclada abajo,
                 máx ~65% del marco); el cliente puede adjuntar FOTOS */}
             {chat.abierto && (
@@ -1687,7 +1702,12 @@ function VentanaPaypal({ onCerrar }: { onCerrar: () => void }) {
 /* Ventana flotante para AGREGAR TARJETA de crédito o débito — la tokenización queda
    PENDIENTE de la conexión del API del procesador (Conekta u otro por definir);
    la captura y validación local ya están listas */
-function VentanaTarjeta({ onCerrar, onToken }: { onCerrar: () => void; onToken?: (token: string) => void }) {
+function VentanaTarjeta({ onCerrar, onToken, guardando }: {
+  onCerrar: () => void;
+  onToken?: (token: string, guardar: boolean) => void;     // pagar el viaje con esta tarjeta
+  guardando?: (token: string) => Promise<void>;            // solo guardarla en el perfil
+}) {
+  const [guardar, setGuardar] = useState(false);
   const [numero, setNumero] = useState("");
   const [vence, setVence] = useState("");
   const [cvv, setCvv] = useState("");
@@ -1696,11 +1716,15 @@ function VentanaTarjeta({ onCerrar, onToken }: { onCerrar: () => void; onToken?:
   const [procesando, setProcesando] = useState(false);
   const [errorTarjeta, setErrorTarjeta] = useState("");
   const pagar = async () => {
-    if (!onToken) return;
+    if (!onToken && !guardando) return;
     const [mes, aa] = vence.split("/");
     setProcesando(true); setErrorTarjeta("");
-    try { onToken(await tokenizarTarjeta({ numero, nombre, mes, anio: "20" + aa, cvc: cvv })); }
-    catch (e) { setErrorTarjeta(e instanceof Error ? e.message : "No pudimos validar la tarjeta."); setProcesando(false); }
+    try {
+      const token = await tokenizarTarjeta({ numero, nombre, mes, anio: "20" + aa, cvc: cvv });
+      if (guardando) { await guardando(token); onCerrar(); }
+      else onToken?.(token, guardar);
+    }
+    catch (e) { setErrorTarjeta(e instanceof ApiError ? mensajeError(e) : e instanceof Error ? e.message : "No pudimos validar la tarjeta."); setProcesando(false); }
   };
   const dig = numero.replace(/\D/g, "");
   const listo = dig.length >= 15 && /^\d{2}\/\d{2}$/.test(vence) && cvv.length >= 3 && nombre.trim().length >= 3;
@@ -1716,7 +1740,7 @@ function VentanaTarjeta({ onCerrar, onToken }: { onCerrar: () => void; onToken?:
           <div className="ml-auto"><BanderasTarjeta /></div>
         </div>
         <p className="text-neutral-500 text-[11px] mb-4 leading-snug">
-          {onToken ? "Se aparta el monto en tu tarjeta y el cobro se hace al terminar el viaje" : "Crédito o Débito · procesada de forma segura"}
+          {onToken ? "Se aparta el monto en tu tarjeta y el cobro se hace al terminar el viaje" : guardando ? "Se guarda de forma segura: solo verás los últimos 4 dígitos" : "Crédito o Débito · procesada de forma segura"}
         </p>
         {!pendiente ? (
           <>
@@ -1732,10 +1756,16 @@ function VentanaTarjeta({ onCerrar, onToken }: { onCerrar: () => void; onToken?:
               <input value={nombre} onChange={e => setNombre(e.target.value)}
                 placeholder="Nombre como aparece en la tarjeta" autoComplete="cc-name" className={inputCls} />
             </div>
+            {onToken && hayApi && (
+              <label className="flex items-center gap-2.5 mt-4 text-neutral-300 text-xs cursor-pointer select-none">
+                <input type="checkbox" checked={guardar} onChange={e => setGuardar(e.target.checked)} className="w-4 h-4 accent-[#FF6B00]" />
+                Guardar esta tarjeta para mis próximos viajes
+              </label>
+            )}
             {errorTarjeta && <p className="text-red-400 text-xs mt-3 leading-snug">{errorTarjeta}</p>}
-            <button disabled={!listo || procesando} onClick={() => { if (!listo) return; if (onToken) void pagar(); else setPendiente(true); }}
+            <button disabled={!listo || procesando} onClick={() => { if (!listo) return; if (onToken || guardando) void pagar(); else setPendiente(true); }}
               className={`${BTN} mt-5 bg-[#FF6B00] text-neutral-950 font-semibold` + (!listo || procesando ? " opacity-40" : "")}>
-              {procesando ? "Validando…" : onToken ? "Pagar con esta tarjeta" : "Agregar Tarjeta"}
+              {procesando ? "Validando…" : onToken ? "Pagar con esta tarjeta" : guardando ? "Guardar tarjeta" : "Agregar Tarjeta"}
             </button>
           </>
         ) : (
@@ -1750,6 +1780,51 @@ function VentanaTarjeta({ onCerrar, onToken }: { onCerrar: () => void; onToken?:
               className={`${BTN} mt-5 bg-[#FF6B00] text-neutral-950 font-semibold`}>
               Entendido
             </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* Al pedir con tarjeta: elegir una guardada (un toque) o usar otra. Sin tarjetas guardadas (o sin poder leerlas) se
+   abre directo la ventana para escribir una nueva, como antes. */
+function ElegirTarjeta({ onCerrar, onElegir }: { onCerrar: () => void; onElegir: (p: PagoElegido) => void }) {
+  const [lista, setLista] = useState<TarjetaGuardada[] | null>(null);
+  const [nueva, setNueva] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    api.tarjetas()
+      .then(l => { if (vivo) { setLista(l); if (!l.length) setNueva(true); } })
+      .catch(() => { if (vivo) setNueva(true); });
+    return () => { vivo = false; };
+  }, []);
+  if (nueva) return <VentanaTarjeta onCerrar={onCerrar} onToken={(token, guardar) => onElegir({ token, guardar })} />;
+  return (
+    <div className="absolute inset-0 z-[960] bg-neutral-950/70 backdrop-blur-sm flex items-center justify-center p-8" onClick={onCerrar}>
+      <div className="bg-neutral-900 border border-orange-900/60 rounded-3xl p-6 w-full max-w-xs" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-2.5 mb-1.5">
+          <CreditCard className="w-5 h-5 text-orange-500 shrink-0" />
+          <div className="text-white font-bold">Pagar con tarjeta</div>
+        </div>
+        <p className="text-neutral-500 text-[11px] mb-4 leading-snug">Se aparta el monto en tu tarjeta y el cobro se hace al terminar el viaje</p>
+        {!lista ? (
+          <div className="flex items-center justify-center gap-2 text-neutral-400 text-sm py-6"><Loader2 className="w-4 h-4 animate-spin" /> Cargando tus tarjetas…</div>
+        ) : (
+          <div className="space-y-2.5">
+            {lista.map(t => {
+              const vencida = tarjetaVencida(t);
+              return (
+                <button key={t.id} disabled={vencida} onClick={() => onElegir({ tarjetaId: t.id })}
+                  className={`w-full flex items-center gap-3 rounded-xl px-4 h-14 bg-neutral-800 border border-orange-900/50 text-left active:scale-[0.98] transition ${vencida ? "opacity-40" : ""}`}>
+                  <CreditCard className="w-5 h-5 text-orange-500 shrink-0" />
+                  <span className="text-white text-sm font-semibold flex-1">{nombreTarjeta(t)}</span>
+                  <span className="text-[11px] text-neutral-400 shrink-0">{vencida ? "Vencida" : venceTarjeta(t) && `Vence ${venceTarjeta(t)}`}</span>
+                </button>
+              );
+            })}
+            <button onClick={() => setNueva(true)}
+              className={`${BTN} !h-12 !text-sm bg-transparent border border-orange-500/60 text-orange-400`}>Usar otra tarjeta</button>
           </div>
         )}
       </div>
@@ -1787,6 +1862,22 @@ function PerfilUsuario({ rfc, onGuardarRfc, cuenta, onActualizarCuenta, foto, on
   const [metodoState, setMetodoState] = useState(() => localStorage.getItem("towz_metodo_pago") || "efectivo");
   const setMetodo = (m: string) => { setMetodoState(m); localStorage.setItem("towz_metodo_pago", m); };
   const metodo = metodoState;
+  // Tarjetas guardadas en el servidor (solo marca, últimos 4 y vencimiento)
+  const [tarjetas, setTarjetas] = useState<TarjetaGuardada[]>([]);
+  const [quitando, setQuitando] = useState<number | null>(null);   // 1er toque en "Quitar" → pide confirmar
+  const [errorTarjetas, setErrorTarjetas] = useState("");
+  const recargarTarjetas = useCallback(async () => { try { setTarjetas(await api.tarjetas()); } catch { /* sin servidor o sin permiso: la lista queda vacía */ } }, []);
+  useEffect(() => {
+    if (!hayApi || !metodoPagoActivo("tarjeta")) return;
+    let vivo = true;
+    api.tarjetas().then(l => { if (vivo) setTarjetas(l); }).catch(() => { /* sin servidor o sin permiso: la lista queda vacía */ });
+    return () => { vivo = false; };
+  }, []);
+  const quitarTarjeta = async (id: number) => {
+    setErrorTarjetas("");
+    try { await api.borrarTarjeta(id); setQuitando(null); await recargarTarjetas(); }
+    catch (e) { setQuitando(null); setErrorTarjetas(mensajeError(e)); }
+  };
   const [editando, setEditando] = useState(false);
   // Confirmación de correo (cuentas con correo + contraseña): si el correo aún no
   // está confirmado se ofrece AQUÍ y en cualquier parte de la app donde aparezca
@@ -2124,18 +2215,23 @@ function PerfilUsuario({ rfc, onGuardarRfc, cuenta, onActualizarCuenta, foto, on
           <div className="flex items-center gap-3 rounded-xl px-4 h-14 bg-neutral-800 border border-orange-900/50">
             <span className="w-6 h-6 flex items-center justify-center shrink-0 text-orange-500"><CreditCard className="w-5 h-5" /></span>
             <span className="text-white text-sm font-semibold flex-1">Crédito o Débito</span>
-            {hayApi ? (
-              /* Con servidor la tarjeta se captura al pedir (token de un solo uso). Guardarla queda pendiente con la gerencia:
-                 no se muestra un botón que no hace nada. */
-              <span className="text-[11px] text-neutral-400 text-right shrink-0 leading-tight w-[104px]">Se captura al pedir</span>
-            ) : (
-              <button onClick={() => setAgregandoTarjeta(true)}
-                className="text-xs font-bold w-[104px] py-1.5 rounded-full transition active:scale-95 text-center shrink-0 bg-orange-500 text-neutral-950">
-                Agregar
-              </button>
-            )}
+            <button onClick={() => setAgregandoTarjeta(true)}
+              className="text-xs font-bold w-[104px] py-1.5 rounded-full transition active:scale-95 text-center shrink-0 bg-orange-500 text-neutral-950">
+              Agregar
+            </button>
           </div>
           )}
+          {/* Con servidor: las tarjetas guardadas (marca y últimos 4; el número no se conserva) */}
+          {hayApi && metodoPagoActivo("tarjeta") && tarjetas.map(t => (
+            <div key={t.id} className="flex items-center gap-3 rounded-xl px-4 h-12 bg-neutral-800/60 border border-orange-900/30">
+              <span className="text-white text-sm flex-1">{nombreTarjeta(t)}{venceTarjeta(t) && <span className={`ml-2 text-[11px] ${tarjetaVencida(t) ? "text-red-400" : "text-neutral-500"}`}>{tarjetaVencida(t) ? "Vencida" : `Vence ${venceTarjeta(t)}`}</span>}</span>
+              <button disabled={viajeActivo} onClick={() => (quitando === t.id ? void quitarTarjeta(t.id) : setQuitando(t.id))}
+                className={`text-xs font-bold px-3 py-1.5 rounded-full transition active:scale-95 shrink-0 ${viajeActivo ? "opacity-40" : ""} ${quitando === t.id ? "bg-red-500/15 text-red-400 border border-red-500/40" : "bg-neutral-700 text-neutral-200"}`}>
+                {quitando === t.id ? "¿Seguro?" : "Quitar"}
+              </button>
+            </div>
+          ))}
+          {errorTarjetas && <p className="text-red-400 text-xs leading-snug">{errorTarjetas}</p>}
         </div>
         )}
 
@@ -2148,7 +2244,8 @@ function PerfilUsuario({ rfc, onGuardarRfc, cuenta, onActualizarCuenta, foto, on
 
         {/* Ventanas de pago: PayPal (interfaz web del proveedor) y tarjeta */}
         {conectandoPaypal && <VentanaPaypal onCerrar={() => setConectandoPaypal(false)} />}
-        {agregandoTarjeta && <VentanaTarjeta onCerrar={() => setAgregandoTarjeta(false)} />}
+        {agregandoTarjeta && <VentanaTarjeta onCerrar={() => setAgregandoTarjeta(false)}
+          guardando={hayApi ? async (t: string) => { await api.guardarTarjeta(t); await recargarTarjetas(); } : undefined} />}
 
         {/* Confirmación de cierre de sesión de una red */}
         {confirmarCierre && (() => {

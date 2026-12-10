@@ -98,6 +98,9 @@ export type UsuarioApi = {
   id: string; correo: string; nombre_pila: string; apellidos: string; telefono: string; rol: string;
   rfc_facturacion: string; correo_verificado: boolean; organizacion: string | null;
 };
+/* Tarjeta guardada: solo marca, últimos 4 dígitos y vencimiento. El número nunca llega a nuestro servidor. */
+export type TarjetaGuardada = { id: number; marca: string; ultimos4: string; exp_mes: number | null; exp_anio: number | null };
+
 export type OrdenApi = {
   id: string; folio_global: string | null; estatus: string; tipo_unidad: string; total_final: string; metodo_pago: string;
   estatus_pago: string; share_token: string; origen_lat: string; origen_lng: string;
@@ -133,6 +136,10 @@ export const api = {
   crearOrden: (d: Record<string, unknown>) => peticion<OrdenApi>("/ordenes/", { cuerpo: d }),
   /* pagos: el servidor dice si puede cobrar con tarjeta y da la llave PÚBLICA para tokenizar (el número de tarjeta nunca llega a nuestro servidor) */
   pagosConfig: () => peticion<{ configurado: boolean; public_key: string }>("/pagos/config/"),
+  /* tarjetas guardadas: se guarda con un token de un solo uso; al pedir se paga con tarjeta_id */
+  tarjetas: () => peticion<TarjetaGuardada[]>("/pagos/tarjetas/"),
+  guardarTarjeta: (token: string) => peticion<TarjetaGuardada>("/pagos/tarjetas/", { cuerpo: { token } }),
+  borrarTarjeta: (id: number) => peticion<null>(`/pagos/tarjetas/${id}/`, { metodo: "DELETE" }),
   orden: (id: string) => peticion<OrdenApi>(`/ordenes/${id}/`),
   cancelar: (id: string, razon: string) => peticion<OrdenApi>(`/ordenes/${id}/cancelar/`, { cuerpo: { razon } }),
   calificar: (id: string, estrellas: number, comentario = "") =>
