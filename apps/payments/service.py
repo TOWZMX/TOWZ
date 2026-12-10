@@ -174,6 +174,8 @@ def sincronizar(conekta_order_id: str) -> str:
             o.save(update_fields=["estatus_pago"])
             return "rechazada"
         if estado == "charged_back":
+            o.en_disputa = True
+            o.save(update_fields=["en_disputa"])
             registrar(None, "sistema", "contracargo", folio=o.folio_global or "", conekta_order_id=conekta_order_id)
             return "contracargo"
         return "sin_cambios"

@@ -267,6 +267,8 @@ class WebhookTests(Base):
         FakeGateway.ordenes[o.conekta_order_id]["payment_status"] = "charged_back"
         self.evento("order.charged_back", o.conekta_order_id)
         self.assertTrue(AuditoriaLog.objects.filter(accion="contracargo").exists())
+        o.refresh_from_db()
+        self.assertTrue(o.en_disputa)  # kept out of the weekly payout until Central reviews it
 
     def test_lost_authorization_for_a_cancelled_order_is_released(self):
         # The request timed out on our side but Conekta did authorize the card.

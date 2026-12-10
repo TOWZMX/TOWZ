@@ -113,7 +113,7 @@ class CotizarYCrearTests(TestCase):
     def test_cash_quote_is_higher_by_the_cash_surcharge(self):
         a = self.c.post("/api/ordenes/cotizar/", {"tipo_unidad": "B", "distancia_km": "20", "metodo_pago": "conekta_tarjeta"}, format="json").json()["total_final"]
         b = self.c.post("/api/ordenes/cotizar/", {"tipo_unidad": "B", "distancia_km": "20", "metodo_pago": "efectivo"}, format="json").json()["total_final"]
-        self.assertEqual(D(b), (D(a) * D("1.10")).quantize(D("0.01")))
+        self.assertEqual(D(str(b)), (D(str(a)) * D("1.10")).quantize(D("0.01")))
 
     def test_distance_cannot_be_below_the_straight_line(self):
         corto = self.c.post("/api/ordenes/cotizar/", dict(tipo_unidad="A", distancia_km="1", metodo_pago="conekta_tarjeta",
