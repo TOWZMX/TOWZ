@@ -1,11 +1,15 @@
 """What gets notified, to whom, and with which words. Call `notificar(evento, usuarios, orden=…)` from the business code,
 ideally inside `transaction.on_commit`. It never raises: a failed push must not break an order."""
 import logging
+import os
+import sys
+import threading
 
-from django.db import transaction
+from django.conf import settings
+from django.db import IntegrityError, connections, transaction
 
 from . import envio
-from .models import DispositivoPush, EnvioPush
+from .models import AvisoUnico, DispositivoPush, EnvioPush
 
 log = logging.getLogger(__name__)
 
@@ -66,3 +70,52 @@ def notificar(evento: str, usuarios, orden=None, estatus: str | None = None, ext
 def al_confirmar(evento: str, usuarios, **kw):
     """Same as notificar, but only once the surrounding database transaction has committed."""
     transaction.on_commit(lambda: notificar(evento, usuarios, **kw))
+
+
+def avisar_una_vez(evento: str, usuarios, orden) -> int:
+    """Tell each person about this event of this order at most once, however many times it is called or how many runs overlap.
+    Returns how many people were told now. Never raises."""
+    try:
+        nuevos = []
+        for u in {x.pk: x for x in usuarios if x is not None}.values():
+            try:
+                with transaction.atomic():
+                    AvisoUnico.objects.create(evento=evento, orden_id=orden.pk, usuario=u)
+            except IntegrityError:
+                continue  # already told (or another run just claimed it)
+            nuevos.append(u)
+        if nuevos:
+            notificar(evento, nuevos, orden=orden)
+        return len(nuevos)
+    except Exception:  # noqa: BLE001
+        log.exception("push: fallo al avisar una vez %s", evento)
+        return 0
+
+
+def _segundo_plano() -> bool:
+    """Whether pushes run on a background thread, so a slow provider never delays the request that caused them.
+    PUSH_SEGUNDO_PLANO (setting or environment) forces it; otherwise it is on, except in tests, which need to see the result."""
+    v = getattr(settings, "PUSH_SEGUNDO_PLANO", None)
+    if v is None:
+        v = os.environ.get("PUSH_SEGUNDO_PLANO")
+        if v is not None:
+            return v.strip().lower() in ("1", "true", "yes", "si", "sí")
+        return not (len(sys.argv) > 1 and sys.argv[1] == "test")
+    return bool(v)
+
+
+def en_segundo_plano(fn, *args):
+    """Run `fn(*args)` without making the caller wait for it. A failure is logged and goes no further."""
+    if not _segundo_plano():
+        fn(*args)
+        return
+
+    def correr():
+        try:
+            fn(*args)
+        except Exception:  # noqa: BLE001
+            log.exception("push: fallo en segundo plano")
+        finally:
+            connections.close_all()  # the thread has its own connections
+
+    threading.Thread(target=correr, daemon=True, name="push-segundo-plano").start()

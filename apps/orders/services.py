@@ -3,6 +3,7 @@
 Every function takes the actor explicitly and raises ReglaDeNegocio with a stable `codigo`; views turn that into a 4xx.
 All settings come from ConfiguracionGlobal.
 """
+import logging
 from datetime import date
 from decimal import Decimal
 
@@ -14,7 +15,7 @@ from apps.audit.service import registrar
 from apps.billing.models import MovimientoCuentaCorriente, TipoMovimiento
 from apps.catalogs.models import ConfiguracionGlobal
 from apps.fleet import documentos
-from apps.fleet.models import EstatusUnidad, UbicacionPing, UnidadFlotilla
+from apps.fleet.models import ConfiguracionDocumentos, EstatusUnidad, UbicacionPing, UnidadFlotilla
 
 from apps.payments import service as pagos
 
@@ -23,6 +24,9 @@ from .models import (
     CanalOrigen, EstatusOrden, EstatusPago, ManiobraEvidencia, MetodoPago, Orden, OrdenEstatusHistorial, siguiente_folio,
 )
 from .pricing import aplicar_reparto_a_orden, calcular_cancelacion, q
+
+
+log = logging.getLogger(__name__)
 
 
 class ReglaDeNegocio(Exception):
@@ -86,6 +90,75 @@ def distancia_a_origen(unidad, orden):
     return haversine_km(unidad.lat, unidad.lng, orden.origen_lat, orden.origen_lng)
 
 
+def _distancia_si_alcanza(orden, unidad, radio, cfg):
+    """Distance in km if this unit is inside the ring and may take this order (right type, cash allowed), else None."""
+    if unidad.tipo_unidad_id != orden.tipo_unidad_id:
+        return None
+    if orden.metodo_pago == MetodoPago.EFECTIVO and (unidad.organizacion.efectivo_suspendido or not cfg.efectivo_activo):
+        return None
+    d = distancia_a_origen(unidad, orden)
+    return d if d is not None and d <= radio else None
+
+
+def operadores_alcanzados(orden, cfg=None, ahora=None):
+    """The operators the order's current ring reaches right now, by the same rules as `ofertas_para`: available unit of the
+    right type inside the ring, validated and active, not excluded from this order, and no expired document."""
+    cfg = cfg or ConfiguracionGlobal.actual()
+    if orden.estatus != EstatusOrden.BUSCANDO or not visible_para_despacho(orden):
+        return []
+    radio = radio_actual_km(orden, cfg, ahora)
+    cfg_docs = ConfiguracionDocumentos.actual()
+    unidades = UnidadFlotilla.objects.filter(
+        activo=True, estatus_operativo=EstatusUnidad.DISPONIBLE, tipo_unidad_id=orden.tipo_unidad_id, operador_actual__isnull=False,
+    ).select_related("operador_actual", "organizacion")
+    alcanzados = {}
+    for u in unidades:
+        op = u.operador_actual
+        if op.pk in alcanzados or not op.activo or op.pendiente_validacion or str(op.pk) in orden.operadores_excluidos:
+            continue
+        if _distancia_si_alcanza(orden, u, radio, cfg) is None or documentos.bloqueantes(op, u, cfg=cfg_docs):
+            continue
+        alcanzados[op.pk] = op
+    return list(alcanzados.values())
+
+
+def avisar_oferta(orden_id, ahora=None) -> int:
+    """Push 'oferta_nueva' to the operators the order's ring reaches who were not told yet. As the ring widens, only the newly
+    reached operators are told. Safe to call as often as you like, and it never raises: the order flow does not depend on it."""
+    try:
+        orden = Orden.objects.filter(pk=orden_id).first()
+        if orden is None:
+            return 0
+        operadores = operadores_alcanzados(orden, ahora=ahora)
+        if not operadores:
+            return 0
+        from apps.notifications.servicio import avisar_una_vez
+        return avisar_una_vez("oferta_nueva", operadores, orden)
+    except Exception:  # noqa: BLE001
+        log.exception("push: fallo al avisar la oferta de %s", orden_id)
+        return 0
+
+
+def avisar_ofertas_al_confirmar(orden):
+    """Announce a new order to the operators near it once the transaction commits, off the request's thread."""
+    try:
+        from apps.notifications.servicio import en_segundo_plano
+        pk = orden.pk
+        transaction.on_commit(lambda: en_segundo_plano(avisar_oferta, pk))
+    except Exception:  # noqa: BLE001
+        log.exception("push: no se pudo programar el aviso de la oferta")
+
+
+def avisar_ofertas_pendientes(ahora=None) -> int:
+    """For every order still searching: tell the operators its ring has reached since the last pass. This is what widens
+    the audience as the rings grow, and it also catches orders whose card hold was confirmed by the webhook. Run by
+    `manage.py avisar_ofertas`. Returns how many operators were told."""
+    total = 0
+    for pk in list(Orden.objects.filter(estatus=EstatusOrden.BUSCANDO).values_list("pk", flat=True)):
+        total += avisar_oferta(pk, ahora)
+    return total
+
+
 def ofertas_para(usuario, ahora=None):
     """Searching orders whose current ring reaches one of the operator's available units, nearest first."""
     cfg = ConfiguracionGlobal.actual()
@@ -101,12 +174,8 @@ def ofertas_para(usuario, ahora=None):
             continue
         radio = radio_actual_km(o, cfg, ahora)
         for u in unidades:
-            if u.tipo_unidad_id != o.tipo_unidad_id:
-                continue
-            if o.metodo_pago == MetodoPago.EFECTIVO and (u.organizacion.efectivo_suspendido or not cfg.efectivo_activo):
-                continue
-            d = distancia_a_origen(u, o)
-            if d is not None and d <= radio:
+            d = _distancia_si_alcanza(o, u, radio, cfg)
+            if d is not None:
                 res.append((d, o, u))
                 break
     res.sort(key=lambda t: t[0])

@@ -42,3 +42,16 @@ class EnvioPush(UUIDModel):
     class Meta:
         verbose_name_plural = "envíos push"
         indexes = [models.Index(fields=["usuario", "creado_en"])]
+
+
+class AvisoUnico(UUIDModel):
+    """Claim that this person was already told about this event of this order (for example 'oferta_nueva').
+    The unique constraint is what makes two overlapping runs safe: only the one that creates the row sends the push."""
+
+    evento = models.CharField(max_length=40)
+    orden_id = models.UUIDField()
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="avisos_unicos")
+
+    class Meta:
+        verbose_name_plural = "avisos únicos"
+        constraints = [models.UniqueConstraint(fields=["evento", "orden_id", "usuario"], name="aviso_unico_por_orden_y_persona")]

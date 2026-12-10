@@ -165,6 +165,7 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Crea
                 if not isinstance(e, PagoRechazado | PagosNoDisponibles):
                     raise
                 return Response({"codigo": e.codigo}, status=402 if isinstance(e, PagoRechazado) else 503)
+        services.avisar_ofertas_al_confirmar(orden)  # push to the operators the first ring reaches
         return Response(sz.OrdenSerializer(orden, context=self.get_serializer_context()).data, status=status.HTTP_201_CREATED)
 
     # ---- Central: orders taken by phone ----
@@ -214,6 +215,7 @@ class OrdenViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Crea
             orden.save()
             services.registrar_estatus(orden, request.user)
             registrar(request.user, "central", "orden_creada_por_telefono", cliente_sin_cuenta=cliente.sin_cuenta)
+            services.avisar_ofertas_al_confirmar(orden)  # runs once the transaction commits
         datos = sz.OrdenSerializer(orden, context=self.get_serializer_context()).data
         # What the dispatcher needs to tell the caller: the price they will pay and the public tracking link.
         datos["total_final"] = orden.total_final
