@@ -6,6 +6,7 @@ import MapaFlotilla from "../components/socio/MapaFlotilla";
 import UnidadesOperadores from "../components/socio/UnidadesOperadores";
 import Finanzas from "../components/socio/Finanzas";
 import PerfilContratos from "../components/socio/PerfilContratos";
+import AvisosDocumentos from "../components/socio/AvisosDocumentos";
 import {
   Map,
   Truck,
@@ -249,6 +250,7 @@ export default function SocioPortal({
           )}
         </div>
       </header>
+      <AvisosDocumentos />
 
       {/* ===== CONTENIDO ===== */}
       <main className="flex-1 overflow-hidden relative">
