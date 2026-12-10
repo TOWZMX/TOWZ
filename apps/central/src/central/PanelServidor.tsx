@@ -2,7 +2,7 @@
    Usuarios internos de Central (superusuario, administrador, servicio al cliente, consultor) y la bitácora de auditoría. */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, Plus, Search, X } from "lucide-react";
-import { ApiError, apiCentral, type LogApi, type UsuarioStaffApi } from "../services/api";
+import { ApiError, apiCentral, type LogApi, type SugerenciaApi_, type UsuarioStaffApi } from "../services/api";
 import { Caja, Toggle } from "./PanelUi";
 
 const ROLES: [string, string][] = [
@@ -171,6 +171,46 @@ export function TabLogsApi() {
       {error && <p className="text-red-400 text-sm">{error}</p>}
       <pre className="bg-neutral-950 border border-neutral-800 rounded-xl p-3 text-[10px] text-neutral-400 max-h-[50vh] overflow-y-auto whitespace-pre-wrap">{logs === null ? "Cargando…" : texto || "Sin eventos registrados."}</pre>
       {logs && logs.length >= 400 && <p className="text-neutral-600 text-[10px]">Se muestran los 400 más recientes; usa el filtro para encontrar otros.</p>}
+    </Caja>
+  );
+}
+
+/* ================= BUZÓN DE SUGERENCIAS ================= */
+export function TabBuzonApi() {
+  const [datos, setDatos] = useState<SugerenciaApi_ | null>(null);
+  const [soloNuevas, setSoloNuevas] = useState(false);
+  const [error, setError] = useState("");
+  const cargar = useCallback(() => apiCentral.sugerencias(soloNuevas ? false : undefined).then(d => { setDatos(d); setError(""); })
+    .catch(e => setError(e instanceof ApiError && e.status === 403 ? "Solo el superusuario puede leer el buzón." : mensaje(e))), [soloNuevas]);
+  useEffect(() => { void cargar(); }, [cargar]);
+  const marcar = (id: string) => apiCentral.sugerenciaLeida(id).then(cargar).catch(e => setError(mensaje(e)));
+  return (
+    <Caja titulo="Buzón De Sugerencias" desc="Lo que los usuarios dejan desde su menú de perfil. Solo lo lee el superusuario.">
+      <div className="flex items-center gap-3">
+        <button onClick={() => setSoloNuevas(v => !v)} className={`h-9 px-3.5 rounded-xl text-xs font-bold border active:scale-95 transition ${soloNuevas ? "bg-orange-600 border-orange-500 text-white" : "bg-neutral-800 border-neutral-700 text-neutral-300"}`}>Solo sin leer</button>
+        <button onClick={cargar} className="h-9 px-3.5 rounded-xl bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-bold active:scale-95 transition">Actualizar</button>
+        {datos && <span className="text-neutral-500 text-xs">{datos.no_leidas} sin leer</span>}
+      </div>
+      {error && <p className="text-red-400 text-sm">{error}</p>}
+      {datos && datos.resultados.length === 0 && (
+        <div className="text-center py-6">
+          <p className="text-neutral-400 text-sm font-semibold">Buzón vacío</p>
+          <p className="text-neutral-600 text-xs mt-1">Los usuarios pueden enviar sugerencias desde su perfil.</p>
+        </div>
+      )}
+      <div className="space-y-2 max-h-[60vh] overflow-y-auto">
+        {(datos?.resultados ?? []).map(s => (
+          <div key={s.id} className={`border rounded-xl px-3 py-2.5 ${s.leida ? "bg-neutral-900 border-neutral-800" : "bg-neutral-800/60 border-orange-600/40"}`}>
+            <p className="text-neutral-200 text-xs whitespace-pre-wrap">{s.texto}</p>
+            <div className="flex items-center justify-between gap-2 mt-1.5">
+              <p className="text-neutral-600 text-[10px]">{s.usuario.nombre || s.usuario.correo} · {s.usuario.correo} · {new Date(s.creado_en).toLocaleString("es-MX")}</p>
+              {s.leida
+                ? <span className="text-neutral-600 text-[10px]">Leída</span>
+                : <button onClick={() => void marcar(s.id)} className="text-orange-400 text-[11px] font-bold active:scale-95">Marcar como leída</button>}
+            </div>
+          </div>
+        ))}
+      </div>
     </Caja>
   );
 }

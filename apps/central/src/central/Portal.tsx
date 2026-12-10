@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download, FileSearch, X, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { ApiError, apiCentral, urlApi, type PortalExpedienteApi, type PortalListaApi } from "../services/api";
-import { mxnExacto as mxn, NOMBRE_ESTATUS, type EstatusOrden } from "./datos";
+import { NOMBRE_ESTATUS, type EstatusOrden } from "./datos";
 
 const PAGINA = 50;
 const GRUPOS: { id: string; txt: string; valor: string }[] = [
@@ -14,7 +14,6 @@ const GRUPOS: { id: string; txt: string; valor: string }[] = [
   { id: "en_curso", txt: "En curso", valor: "buscando,asignada,en_origen,maniobra,en_traslado,descenso" },
   { id: "cancelados", txt: "Cancelados", valor: "cancelada" },
 ];
-const METODO: Record<string, string> = { efectivo: "Efectivo", tarjeta: "Tarjeta", conekta_tarjeta: "Tarjeta", credito: "Crédito de organización", credito_ppd: "Crédito de organización", paypal: "PayPal" };
 const hoy = () => new Date().toISOString().slice(0, 10);
 const hace = (d: number) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10);
 const cuando = (iso: string | null) => (iso ? new Date(iso).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
@@ -78,9 +77,6 @@ function Expediente({ d, onCerrar }: { d: PortalExpedienteApi; onCerrar: () => v
           {fila("Conductor", d.operador?.nombre_pila)}
           {fila("Grúa", d.unidad ? `${d.unidad.numero_economico} · ${d.unidad.placas}` : null)}
           {fila("Tipo de servicio", d.categoria_servicio)}
-          {fila("Total", d.total_final ? mxn(Number(d.total_final)) : null)}
-          {fila("Método de pago", METODO[d.metodo_pago] ?? d.metodo_pago)}
-          {d.cancelacion_cargo && Number(d.cancelacion_cargo) > 0 && fila("Cargo por cancelación", mxn(Number(d.cancelacion_cargo)))}
           {Array.isArray(d.ruta_recorrida) && d.ruta_recorrida.length > 0 && fila("Ruta registrada", `${d.ruta_recorrida.length} puntos`)}
         </div>
 
@@ -230,8 +226,8 @@ export default function Portal() {
             <p className="text-white text-2xl font-bold">{lista.resumen.servicios_concluidos}</p>
           </div>
           <div className="bg-neutral-900 border border-neutral-800 rounded-2xl px-5 py-3">
-            <p className="text-neutral-500 text-[11px]">Importe de concluidos</p>
-            <p className="text-white text-2xl font-bold">{mxn(Number(lista.resumen.importe_concluido))}</p>
+            <p className="text-neutral-500 text-[11px]">Aclaraciones de facturación</p>
+            <p className="text-neutral-300 text-sm font-semibold mt-1">factura@towz.mx</p>
           </div>
         </div>
       )}
@@ -252,7 +248,7 @@ export default function Portal() {
             <thead>
               <tr className="text-left text-neutral-500 text-[11px] uppercase tracking-wider border-b border-neutral-800">
                 <th className="px-4 py-3">Folio</th><th className="px-4 py-3">Fecha</th><th className="px-4 py-3">Estado</th>
-                <th className="px-4 py-3">Origen → Destino</th><th className="px-4 py-3">Placas</th><th className="px-4 py-3 text-right">Total</th><th className="px-4 py-3" />
+                <th className="px-4 py-3">Origen → Destino</th><th className="px-4 py-3">Placas</th><th className="px-4 py-3" />
               </tr>
             </thead>
             <tbody>
@@ -263,7 +259,6 @@ export default function Portal() {
                   <td className="px-4 py-3 text-neutral-200">{estatus(o.estatus)}</td>
                   <td className="px-4 py-3 text-neutral-400 text-xs max-w-[320px]"><span className="line-clamp-2">{o.origen_direccion} → {o.destino_direccion}</span></td>
                   <td className="px-4 py-3 text-neutral-300 text-xs whitespace-nowrap">{o.placas_vehiculo || "—"}</td>
-                  <td className="px-4 py-3 text-right text-white font-semibold whitespace-nowrap">{o.total_final ? mxn(Number(o.total_final)) : "—"}</td>
                   <td className="px-4 py-3 text-right text-neutral-500 text-xs">{abriendo === o.id ? <Loader2 className="w-4 h-4 animate-spin inline" /> : "Ver"}</td>
                 </tr>
               ))}

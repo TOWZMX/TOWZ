@@ -148,15 +148,19 @@ export type DocumentoCentralApi = {
 };
 export type DocumentosCentralApi = { aviso_dias: number; bloqueo_activo: boolean; documentos: DocumentoCentralApi[] };
 
+export type SugerenciaItemApi = {
+  id: string; creado_en: string; texto: string; leida: boolean; leida_en: string | null;
+  usuario: { id: string; correo: string; nombre: string; rol: string };
+};
+export type SugerenciaApi_ = { total: number; no_leidas: number; resultados: SugerenciaItemApi[] };
 export type PortalOrdenApi = {
   id: string; folio: string | null; folio_oficio: string; estatus: string; categoria_servicio: string; tipo_unidad: string;
   ts_solicitud: string; ts_fin: string | null; origen_direccion: string; destino_direccion: string; distancia_km: string | null;
-  metodo_pago: string; total_final: string | null; cancelacion_cargo: string | null;
   unidad_placas: string | null; placas_vehiculo: string | null; organizacion_cliente: string | null;
 };
 export type PortalListaApi = {
   total: number; limite: number; desplazamiento: number;
-  resumen: { servicios_concluidos: number; importe_concluido: string };
+  resumen: { servicios_concluidos: number };
   resultados: PortalOrdenApi[];
 };
 export type PortalEvidenciaApi = {
@@ -240,6 +244,9 @@ export const apiCentral = {
   actualizarUsuario: (id: string, d: Record<string, unknown>) => peticion<UsuarioStaffApi>(`/usuarios/${id}/`, { metodo: "PATCH", cuerpo: d }),
   enlacePassword: (correo: string) => peticion("/auth/olvide-password/", { cuerpo: { correo, app: "central" }, auth: false }),
   logs: (q: string, limit = 400) => peticion<LogApi[]>(`/central/logs/?limit=${limit}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
+  sugerencias: (leida?: boolean) =>
+    peticion<SugerenciaApi_>(`/sugerencias/${leida === undefined ? "" : `?leida=${leida}`}`),
+  sugerenciaLeida: (id: string) => peticion<SugerenciaItemApi>(`/sugerencias/${id}/leida/`, { metodo: "POST" }),
   pagosSocios: () => peticion<PagoSocioApi[]>("/pagos-socios/"),
   generarPagos: (simular: boolean) => peticion<ResumenPagosApi>("/pagos-socios/generar/", { cuerpo: { simular } }),
   pagoDispersado: (id: string, referencia: string) => peticion<PagoSocioApi>(`/pagos-socios/${id}/dispersado/`, { cuerpo: { referencia } }),

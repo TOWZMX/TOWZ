@@ -144,4 +144,6 @@ export const api = {
   cancelar: (id: string, razon: string) => peticion<OrdenApi>(`/ordenes/${id}/cancelar/`, { cuerpo: { razon } }),
   calificar: (id: string, estrellas: number, comentario = "") =>
     peticion(`/ordenes/${id}/calificar/`, { cuerpo: { estrellas, comentario } }),
+  /* buzón de sugerencias: solo lo lee el superusuario en Central */
+  enviarSugerencia: (texto: string) => peticion<{ id: string }>("/sugerencias/", { cuerpo: { texto } }),
 };

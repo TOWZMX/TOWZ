@@ -1849,6 +1849,40 @@ const BanderasTarjeta = () => (
   </div>
 );
 
+/* Buzón de sugerencias: el texto va al servidor y solo lo lee el superusuario en Central (Panel de control). */
+function BuzonSugerencias() {
+  const [abierto, setAbierto] = useState(false);
+  const [texto, setTexto] = useState("");
+  const [estado, setEstado] = useState<"" | "enviando" | "enviado" | "error">("");
+  const enviar = async () => {
+    if (!texto.trim() || estado === "enviando") return;
+    setEstado("enviando");
+    try { await api.enviarSugerencia(texto.trim()); setTexto(""); setEstado("enviado"); }
+    catch { setEstado("error"); }
+  };
+  return (
+    <div className="mt-3">
+      <button onClick={() => { setAbierto(v => !v); setEstado(""); }}
+        className="w-full h-11 rounded-xl bg-neutral-800 border border-neutral-700 text-white text-sm font-semibold active:scale-[0.98] transition">
+        Buzón de sugerencias
+      </button>
+      {abierto && (
+        <div className="mt-2 space-y-2">
+          <textarea value={texto} onChange={e => { setTexto(e.target.value.slice(0, 2000)); setEstado(""); }} rows={4}
+            placeholder="Cuéntanos qué podemos mejorar…"
+            className="w-full rounded-xl bg-neutral-800 border border-neutral-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-600" />
+          <button onClick={() => void enviar()} disabled={!texto.trim() || estado === "enviando"}
+            className="w-full h-10 rounded-xl bg-orange-500 text-neutral-950 text-sm font-bold disabled:opacity-50 active:scale-[0.98] transition">
+            {estado === "enviando" ? "Enviando…" : "Enviar sugerencia"}
+          </button>
+          {estado === "enviado" && <p className="text-emerald-400 text-xs text-center">¡Gracias! Recibimos tu sugerencia.</p>}
+          {estado === "error" && <p className="text-red-400 text-xs text-center">No se pudo enviar. Intenta de nuevo en un rato.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PerfilUsuario({ rfc, onGuardarRfc, cuenta, onActualizarCuenta, foto, onCambiarFoto, fotoError, onFotoError, viajeActivo = false, onCerrarSesionTotal, onClose }: {
   rfc: string | null; onGuardarRfc: (r: string) => void;
   cuenta: Cuenta; onActualizarCuenta: (c: Cuenta) => void;
@@ -2281,6 +2315,8 @@ function PerfilUsuario({ rfc, onGuardarRfc, cuenta, onActualizarCuenta, foto, on
           className="w-full h-11 mt-6 rounded-xl bg-neutral-800 border border-orange-900/50 text-white text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition">
           <History className="w-4 h-4 text-orange-500" /> Historial de Viajes
         </button>
+
+        {hayApi && <BuzonSugerencias />}
 
         {/* Listo del perfil: cierra el perfil y regresa a la interfaz de la app */}
         <button onClick={onClose} className={`${BTN} mt-3 bg-orange-500 text-neutral-950 shadow-lg shadow-orange-500/25`}>Listo</button>
