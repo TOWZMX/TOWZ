@@ -15,6 +15,7 @@ log = logging.getLogger(__name__)
 
 # evento -> (titulo, cuerpo). Order statuses use ESTATUS_CLIENTE below.
 TEXTOS = {
+    "chat_mensaje": ("Mensaje nuevo", "Tienes un mensaje en tu servicio. Ábrelo para leerlo."),
     "oferta_nueva": ("Nueva solicitud", "Hay un servicio cerca de ti. Ábrelo para aceptarlo."),
     "orden_aceptada": ("Tu grúa va en camino", "Un operador aceptó tu servicio."),
     "orden_cancelada_cliente": ("Servicio cancelado", "El cliente canceló el servicio."),

@@ -96,7 +96,7 @@ PERMITIDAS_NO_PROTECT = {
     ("orders.OrdenEstatusHistorial", "orden"), ("orders.OrdenEstatusHistorial", "usuario"), ("orders.ManiobraEvidencia", "orden"),
     ("orders.ChatMensaje", "orden"), ("orders.ChatMensaje", "emisor"), ("audit.AuditoriaLog", "usuario"),
     ("archivos.Archivo", "subida_por"), ("archivos.Archivo", "orden"), ("notifications.DispositivoPush", "usuario"),
-    ("notifications.EnvioPush", "usuario"),
+    ("notifications.EnvioPush", "usuario"), ("notifications.AvisoUnico", "usuario"),
 }
 
 
