@@ -16,6 +16,7 @@ export default function Efectivo() {
   const [deposito, setDeposito] = useState<{ org: string; monto: string } | null>(null);
   const [errDep, setErrDep] = useState("");
   const [recarga, setRecarga] = useState(0);
+  const [errBloqueo, setErrBloqueo] = useState("");
   useEffect(() => {
     let vivo = true;
     const cargar = () => apiCentral.cuentasEfectivo().then(c => { if (vivo) { setCuentas(c); setError(false); } }).catch(() => { if (vivo) setError(true); });
@@ -37,6 +38,12 @@ export default function Efectivo() {
     }
   };
 
+  const cambiarBloqueo = async (org: string, bloqueado: boolean) => {
+    setErrBloqueo("");
+    try { await apiCentral.bloqueoEfectivo(org, bloqueado); setRecarga(n => n + 1); }
+    catch (e) { setErrBloqueo(e instanceof ApiError && e.status === 403 ? "Solo un administrador puede hacer esto." : "No se pudo cambiar el bloqueo."); }
+  };
+
   return (
     <div className="h-full overflow-y-auto p-6 lg:p-10 2xl:px-20 space-y-5">
       <div>
@@ -44,6 +51,7 @@ export default function Efectivo() {
         <p className="text-neutral-500 text-xs mt-1">Lo que cada socio debe a TOWZ por viajes cobrados en efectivo. Al pasar su límite se suspenden sus viajes en efectivo.</p>
       </div>
       {error && <p className="text-red-400 text-sm">No se pudo leer la cuenta. Reintentando…</p>}
+      {errBloqueo && <p className="text-red-400 text-sm">{errBloqueo}</p>}
       {cuentas && cuentas.length === 0 && (
         <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-8 text-center">
           <Wallet className="w-8 h-8 text-orange-400 mx-auto mb-2" />
@@ -63,7 +71,7 @@ export default function Efectivo() {
                 </div>
                 {c.efectivo_suspendido && (
                   <span className="text-[10px] font-bold px-2 py-1 rounded-full border bg-red-500/20 text-red-300 border-red-500/40 flex items-center gap-1">
-                    <AlertTriangle className="w-3 h-3" /> Efectivo suspendido
+                    <AlertTriangle className="w-3 h-3" /> {c.bloqueo_manual ? "Bloqueado por un administrador" : "Efectivo suspendido"}
                   </span>
                 )}
               </div>
@@ -86,6 +94,9 @@ export default function Efectivo() {
               ) : (
                 <button onClick={() => { setDeposito({ org: c.organizacion, monto: "" }); setErrDep(""); }} className="w-full py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold">Registrar depósito del socio</button>
               ))}
+              {c.bloqueo_manual
+                ? <button onClick={() => cambiarBloqueo(c.organizacion, false)} className="w-full py-2 rounded-xl bg-green-600/90 hover:bg-green-500 text-white text-xs font-semibold">Quitar el bloqueo (al pagar no se quita solo)</button>
+                : <button onClick={() => cambiarBloqueo(c.organizacion, true)} className="w-full py-2 rounded-xl bg-neutral-800 hover:bg-red-900/60 text-neutral-300 text-xs font-semibold">Bloquear efectivo a mano</button>}
               {c.movimientos.length > 0 && (
                 <div className="pt-2 border-t border-neutral-800 space-y-1.5">
                   <p className="text-neutral-500 text-[11px] font-bold tracking-wider uppercase">Últimos movimientos</p>

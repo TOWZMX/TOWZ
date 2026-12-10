@@ -180,6 +180,14 @@ export function TabCondicionesApi() {
           <Num v={Number(c.recargo_efectivo_pct)} max={200} set={n => setC({ ...c, recargo_efectivo_pct: String(n) })} />
         </div>
       </Caja>
+      <Caja titulo="Pago Semanal A Socios" desc="El día en que se cierra la semana y se calcula lo que se paga a cada socio. Se paga la semana completa anterior a ese día.">
+        <div className="flex items-center gap-3">
+          <span className="text-neutral-400 text-xs">Día de pago</span>
+          <select value={c.payout_dia_semana} onChange={x => setC({ ...c, payout_dia_semana: Number(x.target.value) })} className="h-9 rounded-lg bg-neutral-800 border border-neutral-700 px-2 text-sm text-white [color-scheme:dark]">
+            {["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"].map((d, i) => <option key={i} value={i}>{d}</option>)}
+          </select>
+        </div>
+      </Caja>
     </div>
   );
 }

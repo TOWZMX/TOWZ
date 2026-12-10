@@ -11,9 +11,10 @@ const ESTATUS: Record<string, { txt: string; cls: string }> = {
   pendiente: { txt: "Por enviar", cls: "bg-amber-500/20 text-amber-300 border-amber-500/40" },
   dispersado: { txt: "Pagado", cls: "bg-green-500/20 text-green-300 border-green-500/40" },
   fallido: { txt: "Falló", cls: "bg-red-500/20 text-red-300 border-red-500/40" },
+  retenido: { txt: "Retenido por falta de CLABE", cls: "bg-neutral-500/20 text-neutral-300 border-neutral-500/40" },
 };
 const RESULTADO: Record<string, string> = {
-  simulado: "Se creará", creado: "Creado", ya_existia: "Ya existía", sin_ordenes: "Sin viajes con tarjeta", sin_clabe: "Falta su CLABE",
+  simulado: "Se creará", creado: "Creado", ya_existia: "Ya existía", sin_ordenes: "Sin viajes con tarjeta", retenido_sin_clabe: "Se retiene: falta su CLABE",
 };
 const ERRORES: Record<string, string> = {
   sin_conexion: "Sin conexión con el servidor.", pago_ya_dispersado: "Ese pago ya estaba marcado como pagado.",
@@ -78,7 +79,7 @@ export default function Pagos() {
               <span className="text-neutral-400">Tarjeta <b className="text-white">{mxn(Number(o.bruto))}</b></span>
               <span className="text-neutral-400">Efectivo que debe <b className="text-amber-300">−{mxn(Number(o.compensacion))}</b></span>
               <span className="text-neutral-400">A pagar <b className="text-green-300">{mxn(Number(o.neto))}</b></span>
-              <span className="text-neutral-500">{RESULTADO[o.resultado] ?? o.resultado}{o.en_revision > 0 ? ` · ${o.en_revision} con reembolso, por revisar` : ""}</span>
+              <span className="text-neutral-500">{RESULTADO[o.resultado] ?? o.resultado}{o.en_revision > 0 ? ` · ${o.en_revision} con reembolso o disputa, por revisar` : ""}</span>
             </div>
           ))}
         </div>
@@ -110,10 +111,11 @@ export default function Pagos() {
               <div className="text-xs text-neutral-400 space-y-1 border-t border-neutral-800 pt-2">
                 <div className="flex justify-between"><span>Viajes con tarjeta</span><span className="text-white">{mxn(Number(p.monto_bruto))}</span></div>
                 <div className="flex justify-between"><span>Menos efectivo que debía</span><span className="text-amber-300">−{mxn(Number(p.compensacion_efectivo))}</span></div>
-                {Number(p.monto_neto) > 0 && <div className="flex justify-between"><span>CLABE</span><span className="text-neutral-300 font-mono">{p.clabe_destino}</span></div>}
+                {p.estatus === "retenido" && <p className="text-amber-300">El socio no tiene CLABE. El pago se libera solo en cuanto la guarde.</p>}
+                {Number(p.monto_neto) > 0 && p.estatus !== "retenido" && <div className="flex justify-between"><span>CLABE</span><span className="text-neutral-300 font-mono">{p.clabe_destino}</span></div>}
                 {p.referencia && <div className="flex justify-between"><span>{p.referencia === "compensado_con_efectivo" ? "Cubierto con su adeudo" : "Clave de rastreo"}</span><span className="text-neutral-300">{p.referencia === "compensado_con_efectivo" ? "sin transferencia" : p.referencia}</span></div>}
               </div>
-              {p.estatus !== "dispersado" && !abierto && (
+              {p.estatus !== "dispersado" && p.estatus !== "retenido" && !abierto && (
                 <div className="flex gap-2 pt-1">
                   <button onClick={() => { setError(""); setAccion({ id: p.id, tipo: "pagar", texto: "" }); }} className="flex-1 py-2 rounded-xl bg-green-600/90 hover:bg-green-500 text-white text-xs font-bold flex items-center justify-center gap-1"><Check className="w-3.5 h-3.5" /> Marcar como pagado</button>
                   {p.estatus === "pendiente" && <button onClick={() => { setError(""); setAccion({ id: p.id, tipo: "fallo", texto: "" }); }} className="px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-semibold">Falló</button>}

@@ -127,14 +127,14 @@ export type UnidadCentralApi = {
   lat: string | null; lng: string | null; velocidad_kmh: number | null; ultimo_ping_ts: string | null; organizacion: string; operador: string | null;
 };
 export type CuentaEfectivoApi = {
-  organizacion: string; nombre: string; saldo: string; limite: string; usado_pct: string; efectivo_suspendido: boolean;
+  organizacion: string; nombre: string; saldo: string; limite: string; usado_pct: string; efectivo_suspendido: boolean; bloqueo_manual: boolean;
   movimientos: { tipo: string; monto: string; folio: string; fecha: string }[];
 };
 
 export type PagoSocioApi = {
   id: string; organizacion: string; organizacion_id: string; periodo_inicio: string; periodo_fin: string;
-  monto_bruto: string; compensacion_efectivo: string; monto_neto: string; estatus: "pendiente" | "dispersado" | "fallido";
-  referencia: string; clabe_destino: string; ordenes: number; creado_en: string;
+  monto_bruto: string; compensacion_efectivo: string; monto_neto: string; estatus: "pendiente" | "dispersado" | "fallido" | "retenido";
+  referencia: string; clabe_destino: string; ordenes: number; creado_en: string; retenido_sin_clabe: boolean;
 };
 export type ResumenPagosApi = {
   periodo_inicio: string; periodo_fin: string; simulacion: boolean;
@@ -193,6 +193,7 @@ export type CondicionesApi = {
   fin_semana: { activo: boolean; pct: string; inicio: string; fin: string };
   festivo: { activo: boolean; pct: string };
   recargo_efectivo_pct: string;
+  payout_dia_semana: number;
 };
 export type FestivoApi = { id: string; fecha: string; conmemoracion: string; activo: boolean };
 
@@ -243,10 +244,10 @@ export const apiCentral = {
   crearUsuario: (d: Record<string, unknown>) => peticion<UsuarioStaffApi>("/usuarios/", { cuerpo: d }),
   actualizarUsuario: (id: string, d: Record<string, unknown>) => peticion<UsuarioStaffApi>(`/usuarios/${id}/`, { metodo: "PATCH", cuerpo: d }),
   enlacePassword: (correo: string) => peticion("/auth/olvide-password/", { cuerpo: { correo, app: "central" }, auth: false }),
-  logs: (q: string, limit = 400) => peticion<LogApi[]>(`/central/logs/?limit=${limit}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
   sugerencias: (leida?: boolean) =>
     peticion<SugerenciaApi_>(`/sugerencias/${leida === undefined ? "" : `?leida=${leida}`}`),
   sugerenciaLeida: (id: string) => peticion<SugerenciaItemApi>(`/sugerencias/${id}/leida/`, { metodo: "POST" }),
+  logs: (q: string, limit = 400) => peticion<LogApi[]>(`/central/logs/?limit=${limit}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
   pagosSocios: () => peticion<PagoSocioApi[]>("/pagos-socios/"),
   generarPagos: (simular: boolean) => peticion<ResumenPagosApi>("/pagos-socios/generar/", { cuerpo: { simular } }),
   pagoDispersado: (id: string, referencia: string) => peticion<PagoSocioApi>(`/pagos-socios/${id}/dispersado/`, { cuerpo: { referencia } }),
@@ -254,6 +255,8 @@ export const apiCentral = {
   liquidarEfectivo: (organizacion: string, monto: string, nota: string) =>
     peticion<{ saldo: string; efectivo_suspendido: boolean }>("/central/cuentas-efectivo/liquidar/", { cuerpo: { organizacion, monto, nota } }),
   cuentasEfectivo: () => peticion<CuentaEfectivoApi[]>("/central/cuentas-efectivo/"),
+  bloqueoEfectivo: (organizacion: string, bloqueado: boolean) =>
+    peticion<{ efectivo_suspendido: boolean; bloqueo_manual: boolean; saldo: string }>("/central/cuentas-efectivo/bloqueo/", { cuerpo: { organizacion, bloqueado } }),
   documentos: (estados: string) => peticion<DocumentosCentralApi>(`/central/documentos/?estado=${encodeURIComponent(estados)}`),
   portalOrdenes: (q: URLSearchParams) => peticion<PortalListaApi>(`/portal/ordenes/?${q.toString()}`),
   portalExpediente: (id: string, folioOficio: string) =>
