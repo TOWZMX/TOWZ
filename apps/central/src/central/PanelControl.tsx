@@ -18,6 +18,7 @@ import { Caja, Toggle, Num } from "./PanelUi";
 import { TabCondicionesApi, TabCostosApi, TabFestivosApi } from "./PanelPrecios";
 import { TabBuzonApi, TabLogsApi, TabUsuariosApi } from "./PanelServidor";
 import { TabCatalogoApi } from "./PanelCatalogos";
+import { TabFacturasGlobalesApi, TabPortalApi } from "./PanelFacturacion";
 import { apiCentral, hayApi } from "../services/api";
 import { cargarAgenda, agregarEntrada, csvDeAgenda, filasDeCsv, mensajeAgenda, CAMPOS_EXTRA } from "./agendaDatos";
 
@@ -521,7 +522,8 @@ export default function PanelControl({ yo }: { yo: string }) {
   const TABS: [string, string][] = [
     ["condiciones", "Condiciones"], ["costos", "Costos"], ["usuarios", "Usuarios"], ["agenda", "Agenda Masiva"],
     ["festivos", "Días Festivos"], ["buzon", "Buzón De Sugerencias"], ["logs", "Logs"],
-    ["vehiculos", "Vehículos"], ["industrial", "Industrial"]];
+    ["vehiculos", "Vehículos"], ["industrial", "Industrial"],
+    ...(hayApi ? [["globales", "Facturas Globales"], ["portal", "Portal"]] as [string, string][] : [])];
   return (
     <div className="h-full overflow-y-auto p-6 lg:p-10 2xl:px-20 space-y-4">
       {(sucio || avisoGuardado) && (
@@ -549,6 +551,8 @@ export default function PanelControl({ yo }: { yo: string }) {
       {tab === "agenda" && <TabAgendaMasiva yo={yo} />}
       {tab === "festivos" && (hayApi ? <TabFestivosApi /> : <TabFestivos cfg={cfg} setCfg={setCfg} yo={yo} />)}
       {tab === "buzon" && (hayApi ? <TabBuzonApi /> : <TabBuzon />)}
+      {tab === "globales" && hayApi && <TabFacturasGlobalesApi />}
+      {tab === "portal" && hayApi && <TabPortalApi />}
       {tab === "logs" && (hayApi ? <TabLogsApi /> : <TabLogs />)}
       {tab === "vehiculos" && (hayApi ? <TabCatalogoApi tipo="civil" /> : <TabCatalogo tipo="civil" yo={yo} />)}
       {tab === "industrial" && (hayApi ? <TabCatalogoApi tipo="industrial" /> : <TabCatalogo tipo="industrial" yo={yo} />)}
