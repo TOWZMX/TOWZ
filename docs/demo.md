@@ -122,8 +122,10 @@ changing is for the superuser (Usuarios and Agenda: admins too). Every change is
   no email provider is configured and no app has the `/restablecer` page that link opens. Use the demo accounts
   or `bootstrap_superusuario` until that is built.
 
-## Known limit (10 Dec 2026): reloading Cliente mid-trip
+## Reloading mid-trip (fixed 10 Dec 2026)
 
-Cliente saves the active trip in the browser but nothing reads it back, so reloading or closing the app during a trip lands on the empty
-map (the order keeps running on the server). Do not reload Cliente during the demo. Fix after the demo: on start, find the client's
-open order and rebuild origin, destination, route and price from it.
+Both apps now resume a service in progress after a reload or a restart, rebuilt from the server order. Drive also keeps its login.
+Cliente returns to the search or tracking screen. Drive returns to navigation to the pickup, to the maneuver, to navigation to the
+destination or to the descent, depending on the order's status. What the operator had typed in the maneuver form and not yet sent
+(vehicle data, photos, signature) is lost on a reload and has to be captured again. Tested on staging on 10 Dec for the search and
+navigation-to-pickup stages only.
