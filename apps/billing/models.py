@@ -72,6 +72,21 @@ class ComplementoPago(UUIDModel):
         indexes = [models.Index(fields=["factura", "estatus_timbrado"])]
 
 
+class PagoCredito(UUIDModel):
+    """A payment (SPEI transfer) received from an organization for one credit order. Central records it after checking the bank.
+    When the payments reach the order's total, the order is marked paid and the owner's share becomes payable."""
+
+    orden = models.ForeignKey("orders.Orden", on_delete=models.PROTECT, related_name="pagos_credito")
+    monto = models.DecimalField(max_digits=12, decimal_places=2)
+    fecha_pago = models.DateField()
+    referencia = models.CharField(max_length=80, blank=True)  # bank tracking key of the transfer
+    registrado_por = models.ForeignKey("accounts.Usuario", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        verbose_name_plural = "pagos de crédito"
+        indexes = [models.Index(fields=["orden"])]
+
+
 class TipoMovimiento(models.TextChoices):
     COBRO_EFECTIVO = "cobro_efectivo"  # owner collected cash; owes TOWZ its share (positive = owes)
     COMPENSACION_PAYOUT = "compensacion_payout"  # offset against a card payout

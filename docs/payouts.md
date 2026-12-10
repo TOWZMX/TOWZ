@@ -78,3 +78,17 @@ A Monday run creates the payouts but moves no money: someone still sends the tra
 2. **Operators with their own CLABE**: needs their CLABEs stored and Conekta's third-party payouts.
 3. **Sending the money is manual** until Conekta enables SPEI payouts for the account.
 4. **`en_disputa`** is never set by the webhook yet (see Rules).
+
+## Credit orders (built 9 Dec 2026)
+
+Government, insurer and company orders (`credito_ppd`) are collected from the organization by transfer, so the owner's share
+enters a weekly payout only after TOWZ has the money.
+
+- Central records each transfer with `POST /api/ordenes/<id>/pagos-credito/` (`monto`, `fecha_pago`, `referencia`). Admins only.
+  `GET` on the same address lists the payments and the balance. Partial payments add up.
+- When the payments reach the order's total, the order gets `credito_pagado_en`. From then on the weekly run includes it, in the
+  period of the day the last payment was recorded (not the day of the trip).
+- Rules: only a completed credit order, no future date, no amount above the balance, nothing after it is paid. Each payment is
+  written to the audit log.
+- This does **not** stamp the SAT payment complement. That is `POST /api/facturas/<id>/pagos/`, a separate step, so the accountant
+  can reconcile the transfer first. Central has no screen for either yet.

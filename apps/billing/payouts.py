@@ -14,7 +14,8 @@ Rules from the 9 Dec 2026 answers:
 - Card trips that were completed, and the cancellation fees that were really charged to a card, go in the payout. A cancellation
   fee is split 75/23/2 like any other charge.
 - Trips with a refund or an open dispute (`en_disputa`) stay out until Central reviews them. Credit trips (government, insurers,
-  companies) stay out: they are collected from the organization, not from a card.
+  companies) are collected from the organization by transfer: they enter a payout only once Central has recorded the full payment
+  (`credito_pagado_en`, see `credito.py`), in the period of that payment.
 - An owner without a CLABE does not lose the money: the payout is created as `retenido` and is released (becomes `pendiente`)
   the moment a CLABE is saved, or on the next run.
 - The whole owner share goes to the owner. Paying the operators directly (`payout_dispersion_auto`) is not built: see
@@ -55,15 +56,15 @@ def _limite_superior(fin: date) -> datetime:
 
 
 def _base_pagable(org: Organizacion, fin: date):
-    """Card trips of this owner that were really charged, are not in any payout yet and ended by the end of the period:
-    completed trips, and cancelled trips where a cancellation fee was captured."""
-    return Orden.objects.filter(
-        organizacion_socio=org, metodo_pago=MetodoPago.CONEKTA_TARJETA, estatus_pago=EstatusPago.CAPTURADO,
-        payout_estatus="pendiente", pago_socio__isnull=True, ts_fin__lt=_limite_superior(fin),
-    ).filter(
-        Q(estatus=EstatusOrden.COMPLETADA, payout_socio_monto__isnull=False)
-        | Q(estatus=EstatusOrden.CANCELADA, monto_capturado__gt=0)
-    )
+    """Trips of this owner that TOWZ has really been paid for, are not in any payout yet and are due by the end of the period.
+    Card: completed trips, and cancelled trips where a cancellation fee was captured (due when the trip ended).
+    Credit: completed trips once the organization has paid the full total (due when that payment was recorded)."""
+    limite = _limite_superior(fin)
+    tarjeta = Q(metodo_pago=MetodoPago.CONEKTA_TARJETA, estatus_pago=EstatusPago.CAPTURADO, ts_fin__lt=limite) & (
+        Q(estatus=EstatusOrden.COMPLETADA, payout_socio_monto__isnull=False) | Q(estatus=EstatusOrden.CANCELADA, monto_capturado__gt=0))
+    credito = Q(metodo_pago=MetodoPago.CREDITO_PPD, estatus=EstatusOrden.COMPLETADA, payout_socio_monto__isnull=False,
+                credito_pagado_en__isnull=False, credito_pagado_en__lt=limite)
+    return Orden.objects.filter(organizacion_socio=org, payout_estatus="pendiente", pago_socio__isnull=True).filter(tarjeta | credito)
 
 
 def ordenes_elegibles(org: Organizacion, fin: date):

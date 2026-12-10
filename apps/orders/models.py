@@ -156,6 +156,8 @@ class Orden(UUIDModel):
     monto_reembolsado = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     # A chargeback or dispute is open on the card payment: the trip stays out of the weekly payout until Central reviews it.
     en_disputa = models.BooleanField(default=False)
+    # Credit orders: set when the organization has paid the full total. Only then does the owner's share enter a payout.
+    credito_pagado_en = models.DateTimeField(null=True, blank=True)
     # What to do with the held card amount ({"accion": "capturar"|"liberar", "monto": "..."}), until Conekta confirms it.
     pago_pendiente = models.JSONField(null=True, blank=True)
     pago_error = models.CharField(max_length=100, blank=True)
