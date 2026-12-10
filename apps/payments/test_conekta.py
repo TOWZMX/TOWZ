@@ -102,6 +102,13 @@ class ConektaTarjetasGuardadasTests(SimpleTestCase):
     """What we send for saved cards. The shapes come from Conekta's reference and are NOT yet run against the live
     service (see docs/payments.md)."""
 
+    def test_a_two_digit_expiry_year_is_stored_with_four_digits(self):
+        answer = {"id": "cus_1", "payment_sources": {"data": [{"id": "src_1", "brand": "visa", "last4": "4242", "exp_month": "12", "exp_year": "30"}]}}
+        user = SimpleNamespace(pk=7, nombre_pila="Ana", apellidos="Pérez", correo="ana@x.com", telefono="")
+        with mock.patch("apps.payments.conekta.requests.request", return_value=resp(200, answer)):
+            _, fuente = ConektaGateway().crear_cliente(user, "tok_abc")
+        self.assertEqual(fuente["exp_anio"], 2030)
+
     def test_create_customer_with_its_first_card(self):
         answer = {"id": "cus_1", "payment_sources": {"data": [{"id": "src_1", "brand": "VISA", "last4": "4242", "exp_month": "12", "exp_year": "2030"}]}}
         user = SimpleNamespace(pk=7, nombre_pila="Ana", apellidos="Pérez", correo="ana@x.com", telefono="")

@@ -110,7 +110,7 @@ class ConektaGateway:
     @staticmethod
     def _fuente(d):
         return {"id": d.get("id", ""), "marca": str(d.get("brand", "")).lower(), "ultimos4": str(d.get("last4", ""))[-4:],
-                "exp_mes": _entero(d.get("exp_month")), "exp_anio": _entero(d.get("exp_year"))}
+                "exp_mes": _entero(d.get("exp_month")), "exp_anio": _anio(d.get("exp_year"))}
 
     def crear_cliente(self, usuario, token):
         """Create the customer with its first card from a one-time token. Returns the customer id and the card."""
@@ -140,6 +140,12 @@ class ConektaGateway:
             if "http 404" in e.detalle:  # already gone at Conekta: the goal is reached
                 return {}
             raise
+
+
+def _anio(v):
+    """Conekta can return the expiry year as two digits ("30"); store four ("2030")."""
+    n = _entero(v)
+    return n + 2000 if n is not None and 0 <= n < 100 else n
 
 
 def _entero(v):
