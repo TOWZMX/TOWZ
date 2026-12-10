@@ -616,7 +616,7 @@ export default function Home() {
                 <Tracking km={km} min={ruta?.min ?? 0} quote={{ total: Number(ordenServidor?.total_final ?? quote.total) }} tipo={tipo}
                   origen={origen} destino={destino} fase={fase} casetas={casetas}
                   onCancelar={() => setCancelando(true)}
-                  onAbrirChat={null} chatNoLeidos={0}
+                  onAbrirChat={() => chat.setAbierto(true)} chatNoLeidos={chat.noLeidos}
                   rutaActiva={rutaChofer} rutaViaje={ruta} orden={ordenServidor} />
               </div>
             )}
