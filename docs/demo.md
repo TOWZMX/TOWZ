@@ -121,3 +121,9 @@ changing is for the superuser (Usuarios and Agenda: admins too). Every change is
 - **Staff invitations do not work yet.** The backend creates staff accounts with an emailed link to set a password, but
   no email provider is configured and no app has the `/restablecer` page that link opens. Use the demo accounts
   or `bootstrap_superusuario` until that is built.
+
+## Known limit (10 Dec 2026): reloading Cliente mid-trip
+
+Cliente saves the active trip in the browser but nothing reads it back, so reloading or closing the app during a trip lands on the empty
+map (the order keeps running on the server). Do not reload Cliente during the demo. Fix after the demo: on start, find the client's
+open order and rebuild origin, destination, route and price from it.
