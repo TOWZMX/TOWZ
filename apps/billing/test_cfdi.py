@@ -324,3 +324,45 @@ class CancelacionFacturapiTests(Base):
         r, _ = self.cancelar({"motivo": "02"}, _resp(200, {"id": "inv_1", "status": "valid", "uuid": "U-1", "cancellation_status": "none"}))
         self.assertEqual((r.status_code, r.json()["motivo"]), (502, "pac_respuesta_invalida"))
         self.assertEqual(FacturaCfdi.objects.get().estatus_timbrado, EstatusTimbrado.TIMBRADA)
+
+
+@override_settings(CFDI_PROVEEDOR="falso")
+class CorreoDeFacturaTests(Base):
+    def pedir_y_confirmar(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.pedir()
+
+    def test_not_sent_while_no_email_provider_is_configured(self):
+        from django.core import mail
+
+        with override_settings(EMAIL_BACKEND="django.core.mail.backends.dummy.EmailBackend"):
+            self.assertEqual(self.pedir_y_confirmar().status_code, 201)
+        self.assertEqual(mail.outbox, [])
+
+    def test_the_client_gets_the_pdf_and_xml_once_the_stamp_is_committed(self):
+        from django.core import mail
+
+        with override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            self.assertEqual(self.pedir_y_confirmar().status_code, 201)
+        self.assertEqual(len(mail.outbox), 1)
+        m = mail.outbox[0]
+        self.assertEqual(m.to, [self.cli.correo])
+        self.assertEqual(sorted(a[0].rsplit(".", 1)[1] for a in m.attachments), ["pdf", "xml"])
+        self.assertIn("factura de prueba", m.subject)
+        self.assertTrue(AuditoriaLog.objects.filter(accion="factura_enviada_por_correo").exists())
+
+    def test_an_email_failure_never_breaks_the_invoice(self):
+        with override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"), \
+                mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("smtp caido")):
+            r = self.pedir_y_confirmar()
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(FacturaCfdi.objects.get().estatus_timbrado, "timbrada")
+
+    def test_a_phone_order_client_without_an_account_is_not_emailed(self):
+        from django.core import mail
+
+        self.cli.sin_cuenta = True
+        self.cli.save()
+        with override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            self.pedir_y_confirmar()
+        self.assertEqual(mail.outbox, [])

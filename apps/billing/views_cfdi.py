@@ -17,7 +17,7 @@ from apps.core.throttles import ThrottleFactura
 from apps.core.validators import rfc_validator
 from apps.orders.models import EstatusOrden, MetodoPago, Orden
 
-from . import cfdi
+from . import cfdi, emails
 from .models import EstatusTimbrado, FacturaCfdi, MetodoSat
 
 ACTIVAS = (EstatusTimbrado.PENDIENTE, EstatusTimbrado.TIMBRADA, EstatusTimbrado.CANCELANDO)
@@ -125,6 +125,8 @@ class FacturarOrdenView(APIView):
         f.estatus_timbrado, f.uuid_sat, f.pac_referencia, f.es_prueba, f.error_pac = nuevo, r.uuid_sat, r.referencia[:80], r.es_prueba, ""
         f.save(update_fields=["estatus_timbrado", "uuid_sat", "pac_referencia", "es_prueba", "error_pac"])
         registrar(request.user, "cliente", "factura_pendiente" if r.pendiente else "factura_timbrada", folio=orden.folio_global or "", factura=str(f.pk), uuid=r.uuid_sat, prueba=r.es_prueba)
+        if not r.pendiente:
+            emails.enviar_al_confirmar(f.pk)
         return Response(_json(f), status=status.HTTP_201_CREATED)
 
 
