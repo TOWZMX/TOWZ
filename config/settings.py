@@ -228,6 +228,10 @@ CONEKTA_API_VERSION = os.environ.get("CONEKTA_API_VERSION", "2.1.0")
 CONEKTA_WEBHOOK_TOKEN = os.environ.get("CONEKTA_WEBHOOK_TOKEN", "")
 # Enables the superuser-only staging smoke test of the Conekta integration. Keep false in production.
 CONEKTA_SMOKE_TEST = env_bool("CONEKTA_SMOKE_TEST", False)
+# Automatic SPEI payouts to fleet owners through Conekta. Off until Conekta enables payouts on the account and the request
+# shape in ConektaGateway.dispersar has been run once with a test key. An owner is paid automatically only if this is on AND
+# its organization has payout_dispersion_auto; otherwise the payout waits for the manual transfer.
+PAYOUT_SPEI_AUTO = env_bool("PAYOUT_SPEI_AUTO", False)
 PAYMENTS_GATEWAY = os.environ.get("PAYMENTS_GATEWAY", "apps.payments.conekta.ConektaGateway")
 if len(sys.argv) > 1 and sys.argv[1] == "test":
     PAYMENTS_GATEWAY = "apps.payments.testing.FakeGateway"  # tests never call the real processor

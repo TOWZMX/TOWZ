@@ -527,3 +527,62 @@ class BloqueoManualTests(TestCase):
         self.assertEqual(api(root).put("/api/central/condiciones/", {"payout_dia_semana": 7}, format="json").status_code, 400)
         admin = usuario("a3@x.com", RolUsuario.ADMIN)
         self.assertEqual(api(admin).put("/api/central/condiciones/", {"payout_dia_semana": 2}, format="json").status_code, 403)
+
+
+class DispersionAutomaticaTests(TestCase):
+    """Automatic SPEI is off by default and was only exercised with a fake Conekta: nothing here talks to the real one."""
+
+    def setUp(self):
+        from unittest import mock
+
+        self.mock = mock
+        self.m = Mundo()
+        self.org = self.m.org
+        self.org.clabe_interbancaria, self.org.payout_dispersion_auto = CLABE, True
+        self.org.save()
+        orden(self.m, date(2026, 12, 8))
+
+    def generar(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            payouts.generar(HOY)
+        return PagoSocio.objects.get()
+
+    def auditado(self, accion):
+        return AuditoriaLog.objects.filter(accion=accion).exists()
+
+    def test_off_by_default_even_when_the_owner_asked_for_it(self):
+        with self.mock.patch("apps.payments.conekta.ConektaGateway.dispersar") as d:
+            p = self.generar()
+        d.assert_not_called()
+        self.assertEqual((p.estatus, p.conekta_referencia), (EstatusPagoSocio.PENDIENTE, ""))
+        self.assertTrue(self.auditado("dispersion_automatica_no_disponible"))
+
+    def test_on_sends_the_amount_in_cents_to_the_owners_clabe_and_keeps_it_pending(self):
+        with self.settings(PAYOUT_SPEI_AUTO=True), self.mock.patch("apps.payments.conekta.ConektaGateway.dispersar", return_value="pay_123") as d:
+            p = self.generar()
+        (ref, centavos, clabe, nombre, vence), _ = d.call_args
+        self.assertEqual((centavos, clabe), (67500, CLABE))
+        self.assertEqual(ref, f"pago-socio-{p.pk}")
+        self.assertEqual((p.estatus, p.conekta_referencia), (EstatusPagoSocio.PENDIENTE, "pay_123"))  # still needs confirming
+        self.assertTrue(self.auditado("dispersion_automatica_enviada"))
+
+    def test_never_sent_twice(self):
+        with self.settings(PAYOUT_SPEI_AUTO=True), self.mock.patch("apps.payments.conekta.ConektaGateway.dispersar", return_value="pay_123") as d:
+            p = self.generar()
+            self.assertFalse(payouts.dispersar_automatico(p))
+        self.assertEqual(d.call_count, 1)
+
+    def test_a_conekta_failure_leaves_the_payout_for_the_manual_transfer(self):
+        from apps.payments.errors import PagosNoDisponibles
+
+        with self.settings(PAYOUT_SPEI_AUTO=True), self.mock.patch("apps.payments.conekta.ConektaGateway.dispersar", side_effect=PagosNoDisponibles("x")):
+            p = self.generar()
+        self.assertEqual((p.estatus, p.conekta_referencia), (EstatusPagoSocio.PENDIENTE, ""))
+        self.assertTrue(self.auditado("dispersion_automatica_fallo"))
+
+    def test_an_owner_who_did_not_ask_for_it_is_not_sent_anything(self):
+        self.org.payout_dispersion_auto = False
+        self.org.save()
+        with self.settings(PAYOUT_SPEI_AUTO=True), self.mock.patch("apps.payments.conekta.ConektaGateway.dispersar") as d:
+            self.generar()
+        d.assert_not_called()

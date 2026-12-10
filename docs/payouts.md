@@ -92,3 +92,17 @@ enters a weekly payout only after TOWZ has the money.
   written to the audit log.
 - This does **not** stamp the SAT payment complement. That is `POST /api/facturas/<id>/pagos/`, a separate step, so the accountant
   can reconcile the transfer first. Central has no screen for either yet.
+
+## Automatic SPEI (built 10 Dec 2026, NOT tested against Conekta)
+
+Off by default. It sends a payout only when **both** `PAYOUT_SPEI_AUTO=true` is set on the backend **and** the owner's organization
+has `payout_dispersion_auto`. Conekta must also have enabled payouts ("Dispersiones a Terceros") on the account.
+
+- `ConektaGateway.dispersar` posts to `/payout_orders` with the top-level fields Conekta documents (amount in cents,
+  `allowed_payout_methods`, `currency`, `customer_info`, `expires_at`, `payout`, `reason`). The nested `payout` and
+  `customer_info` fields are **not documented publicly**, so that part is a guess. Run it once with a test key and adjust
+  `_dispersion_cuerpo` in `apps/payments/conekta.py` to what Conekta accepts.
+- Success keeps the payout `pendiente` with Conekta's order id as the reference. Someone still confirms the money arrived
+  with **Marcar como pagado** (a payout webhook is not handled). A failure leaves it `pendiente` for the manual transfer and
+  is audited (`dispersion_automatica_fallo`). It never sends twice: a payout with a reference is skipped.
+- Paying the operators directly (`payout_dispersion_auto` per operator) is still not built.

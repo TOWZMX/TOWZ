@@ -112,6 +112,14 @@ class ConektaGateway:
         return {"id": d.get("id", ""), "marca": str(d.get("brand", "")).lower(), "ultimos4": str(d.get("last4", ""))[-4:],
                 "exp_mes": _entero(d.get("exp_month")), "exp_anio": _anio(d.get("exp_year"))}
 
+    def dispersar(self, referencia, centavos, clabe, nombre, vence_en):
+        """Ask Conekta to send `centavos` by SPEI to `clabe`. Returns the payout order id. NOT confirmed against the live
+        service (see `_dispersion_cuerpo`); the money is only known to have moved once someone confirms it."""
+        datos = self._call("POST", "/payout_orders", _dispersion_cuerpo(referencia, centavos, clabe, nombre, vence_en))
+        if not datos.get("id"):
+            raise PagoError("pago_error", "orden de dispersion sin id")
+        return datos["id"]
+
     def crear_cliente(self, usuario, token):
         """Create the customer with its first card from a one-time token. Returns the customer id and the card."""
         cuerpo = {
@@ -140,6 +148,23 @@ class ConektaGateway:
             if "http 404" in e.detalle:  # already gone at Conekta: the goal is reached
                 return {}
             raise
+
+
+def _dispersion_cuerpo(referencia, centavos, clabe, nombre, vence_en):
+    """UNVERIFIED shape. Conekta's reference lists the top-level fields of POST /payout_orders (allowed_payout_methods,
+    amount, currency, customer_info, expires_at, payout, reason) but not the nested `payout` and `customer_info` ones. This
+    follows the documented top level and the usual cashout layout; run it once with a test key and fix what Conekta rejects."""
+    return {
+        "reference_id": referencia,
+        "allowed_payout_methods": ["cashout"],
+        "amount": centavos,
+        "currency": "MXN",
+        "reason": "Pago semanal a socio de flotilla",
+        "expires_at": vence_en,
+        "customer_info": {"name": nombre},
+        "payout": {"payout_method": {"type": "cashout", "clabe": clabe}},
+        "metadata": {"referencia": referencia},
+    }
 
 
 def _anio(v):

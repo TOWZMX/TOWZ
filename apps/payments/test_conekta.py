@@ -143,3 +143,22 @@ class ConektaTarjetasGuardadasTests(SimpleTestCase):
         with mock.patch("apps.payments.conekta.requests.request", return_value=resp(402, {"details": [{"message": "x", "code": "conekta.errors.processing.bank.declined"}]})):
             with self.assertRaises(PagoRechazado):
                 ConektaGateway().agregar_fuente("cus_1", "tok_bad")
+
+
+@override_settings(CONEKTA_PRIVATE_KEY="key_SECRET", CONEKTA_API_URL="https://api.conekta.io", CONEKTA_API_VERSION="2.1.0")
+class ConektaDispersionTests(SimpleTestCase):
+    """The payout request is UNVERIFIED against the live service; this only pins what we send and how failures read."""
+
+    def test_posts_the_documented_top_level_fields_and_returns_the_order_id(self):
+        with mock.patch("apps.payments.conekta.requests.request", return_value=resp(200, {"id": "pay_1"})) as m:
+            self.assertEqual(ConektaGateway().dispersar("ref-1", 67500, "012180015550505058", "Grúas Demo", 1800000000), "pay_1")
+        (metodo, url), kw = m.call_args
+        self.assertEqual((metodo, url), ("POST", "https://api.conekta.io/payout_orders"))
+        cuerpo = kw["json"]
+        self.assertEqual((cuerpo["amount"], cuerpo["currency"], cuerpo["allowed_payout_methods"], cuerpo["expires_at"]), (67500, "MXN", ["cashout"], 1800000000))
+
+    def test_an_answer_without_an_id_is_an_error(self):
+        from apps.payments.errors import PagoError
+
+        with mock.patch("apps.payments.conekta.requests.request", return_value=resp(200, {})), self.assertRaises(PagoError):
+            ConektaGateway().dispersar("ref-1", 100, "012180015550505058", "X", 1800000000)

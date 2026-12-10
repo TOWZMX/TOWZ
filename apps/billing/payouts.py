@@ -22,6 +22,7 @@ Rules from the 9 Dec 2026 answers:
   `dispersar_automatico`.
 - A cash block set by an admin (`bloqueo_manual`) is never lifted by the balance coming down.
 """
+import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -40,6 +41,8 @@ from apps.orders.services import ReglaDeNegocio, limite_efectivo, saldo_efectivo
 from .models import EstatusPagoSocio, MovimientoCuentaCorriente, PagoSocio, TipoMovimiento
 
 CERO = Decimal("0.00")
+
+log = logging.getLogger(__name__)
 
 
 def periodo_para(fecha: date, dia_semana: int) -> tuple[date, date]:
@@ -152,11 +155,35 @@ def desbloquear_efectivo(org_id, admin, nota: str = "") -> Organizacion:
 
 
 def dispersar_automatico(pago: PagoSocio) -> bool:
-    """STUB. Automatic SPEI through Conekta (and the operators' own share when the owner has `payout_dispersion_auto`)
-    is not enabled on the account yet. It records that the owner asked for it and returns False, so the payout stays
-    `pendiente` for the manual transfer. When Conekta enables it, this is the one place to call its API."""
-    registrar(None, "sistema", "dispersion_automatica_no_disponible", organizacion=str(pago.organizacion_id), pago=str(pago.pk))
-    return False
+    """Ask Conekta to send the payout by SPEI. UNTESTED against the live service and OFF by default: it needs
+    `PAYOUT_SPEI_AUTO=true` and the organization's `payout_dispersion_auto`. Returns True only when Conekta accepted the
+    request. The payout then stays `pendiente` with Conekta's order id as its reference until someone confirms the money
+    arrived (`marcar_dispersado`), and any failure leaves it `pendiente` for the manual transfer; it never raises."""
+    from django.conf import settings
+
+    from apps.payments.conekta import ConektaGateway
+    from apps.payments.errors import PagoError, PagosNoDisponibles
+
+    org = pago.organizacion
+    if not getattr(settings, "PAYOUT_SPEI_AUTO", False) or not org.payout_dispersion_auto:
+        registrar(None, "sistema", "dispersion_automatica_no_disponible", organizacion=str(pago.organizacion_id), pago=str(pago.pk))
+        return False
+    if pago.estatus != EstatusPagoSocio.PENDIENTE or not pago.clabe_destino or pago.monto_neto <= 0 or pago.conekta_referencia:
+        return False  # held, paid, empty, or already sent: never send twice
+    try:
+        vence = int((timezone.now() + timedelta(days=3)).timestamp())
+        orden_id = ConektaGateway().dispersar(f"pago-socio-{pago.pk}", int((pago.monto_neto * 100).to_integral_value()), pago.clabe_destino,
+                                              org.razon_social or org.nombre_comercial, vence)
+    except (PagoError, PagosNoDisponibles) as e:
+        registrar(None, "sistema", "dispersion_automatica_fallo", organizacion=str(pago.organizacion_id), pago=str(pago.pk), motivo=type(e).__name__)
+        return False
+    except Exception:  # noqa: BLE001 - a payout problem must never break the run that created it
+        log.exception("dispersion automatica fallo para %s", pago.pk)
+        return False
+    pago.conekta_referencia = str(orden_id)[:80]
+    pago.save(update_fields=["conekta_referencia"])
+    registrar(None, "sistema", "dispersion_automatica_enviada", organizacion=str(pago.organizacion_id), pago=str(pago.pk), referencia=pago.conekta_referencia)
+    return True
 
 
 def liberar_retenidos(organizacion: Organizacion | None = None, admin=None) -> int:
