@@ -87,7 +87,7 @@ enters a weekly payout only after TOWZ has the money.
 - Central records each transfer with `POST /api/ordenes/<id>/pagos-credito/` (`monto`, `fecha_pago`, `referencia`). Admins only.
   `GET` on the same address lists the payments and the balance. Partial payments add up.
 - When the payments reach the order's total, the order gets `credito_pagado_en`. From then on the weekly run includes it, in the
-  period of the day the last payment was recorded (not the day of the trip).
+  period of the transfer date entered for the last payment (not the day of the trip). A payment entered late is caught by the next run.
 - Rules: only a completed credit order, no future date, no amount above the balance, nothing after it is paid. Each payment is
   written to the audit log.
 - This does **not** stamp the SAT payment complement. That is `POST /api/facturas/<id>/pagos/`, a separate step, so the accountant

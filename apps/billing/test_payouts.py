@@ -362,6 +362,25 @@ class SemillaDemoTests(TestCase):
         r = payouts.generar(timezone.localdate(), simular=True).organizaciones[0]
         self.assertEqual((r.resultado, r.ordenes, r.bruto), ("simulado", 3, D("2700.00")))
 
+    def test_a_paid_demo_credit_order_joins_the_payout(self):
+        from io import StringIO
+        from unittest import mock
+        from apps.billing import credito
+        from apps.billing.models import PagoCredito
+        with mock.patch.dict("os.environ", self.ENV):
+            call_command("seed_demo", stdout=StringIO())
+        o = Orden.objects.filter(metodo_pago="credito_ppd", organizacion_cliente__nombre_comercial="Municipio Demo").order_by("folio_global").first()
+        self.assertIsNotNone(o.payout_socio_monto)  # the seed saves the owner's split, or paying could never release it
+        hoy = timezone.localdate()
+        self.assertEqual(payouts.generar(hoy, simular=True).organizaciones[0].ordenes, 3)  # unpaid: still out
+        credito.registrar_pago(o.pk, None, o.total_final, hoy, "SPEI-DEMO")  # paid today: it belongs to the next week's payout
+        self.assertEqual(payouts.generar(hoy, simular=True).organizaciones[0].ordenes, 3)
+        inicio, _ = payouts.periodo_para(hoy, ConfiguracionGlobal.actual().payout_dia_semana)
+        PagoCredito.objects.all().delete()
+        Orden.objects.filter(pk=o.pk).update(credito_pagado_en=None)
+        credito.registrar_pago(o.pk, None, o.total_final, inicio + timedelta(days=2), "SPEI-DEMO")  # paid last week: it joins this week's run
+        self.assertEqual(payouts.generar(hoy, simular=True).organizaciones[0].ordenes, 4)
+
     def test_reset_demo_brings_back_the_starting_point(self):
         from io import StringIO
         from unittest import mock
@@ -374,6 +393,10 @@ class SemillaDemoTests(TestCase):
             MovimientoCuentaCorriente.objects.create(organizacion=org, tipo=TipoMovimiento.COBRO_EFECTIVO, monto=D("247.50"))
             payouts.generar(timezone.localdate())          # pays last week's trips
             self.assertEqual((PagoSocio.objects.count(), Orden.objects.exclude(pago_socio=None).count()), (1, 3))  # credit trips are not paid out
+            from apps.billing import credito
+            from apps.billing.models import PagoCredito
+            parcial = Orden.objects.filter(metodo_pago="credito_ppd").order_by("folio_global").first()
+            credito.registrar_pago(parcial.pk, None, D("100.00"), timezone.localdate(), "SPEI-DEMO")  # reset must clear it too
             Usuario.objects.create_user("pedro@x.com", None, rol=RolUsuario.CLIENTE, nombre_pila="Pedro", sin_cuenta=True)
             org.efectivo_suspendido = True
             org.save()
@@ -383,7 +406,8 @@ class SemillaDemoTests(TestCase):
             call_command("reset_demo", "--confirmar", stdout=StringIO())
             org.refresh_from_db()
         self.assertEqual((PagoSocio.objects.count(), MovimientoCuentaCorriente.objects.count(), saldo_efectivo(org), org.efectivo_suspendido), (0, 0, D("0.00"), False))
-        self.assertEqual((Orden.objects.count(), Orden.objects.filter(payout_estatus="pendiente", pago_socio=None).count()), (8, 3))
+        self.assertEqual((Orden.objects.count(), Orden.objects.filter(payout_estatus="pendiente", pago_socio=None, metodo_pago="conekta_tarjeta").count()), (8, 3))
+        self.assertEqual(PagoCredito.objects.count(), 0)
         self.assertFalse(Usuario.objects.filter(correo="pedro@x.com").exists())
         self.assertEqual(UnidadFlotilla.objects.get().estatus_operativo, EstatusUnidad.DISPONIBLE)
         self.assertTrue(AuditoriaLog.objects.filter(accion="demo_reiniciada").exists())

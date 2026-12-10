@@ -30,6 +30,11 @@ class RegistrarPagoTests(TestCase):
         self.assertEqual(credito.resumen(o)["saldo"], "0.00")
         self.assertTrue(AuditoriaLog.objects.filter(accion="pago_credito_registrado").exists())
 
+    def test_the_transfer_date_decides_the_payout_week(self):
+        antes = timezone.localdate() - timedelta(days=10)
+        o, _ = credito.registrar_pago(self.o.pk, self.admin, D("1000.00"), antes)
+        self.assertEqual(timezone.localtime(o.credito_pagado_en).date(), antes)
+
     def test_partial_payments_add_up(self):
         o, _ = credito.registrar_pago(self.o.pk, self.admin, D("400.00"), self.hoy)
         self.assertIsNone(o.credito_pagado_en)

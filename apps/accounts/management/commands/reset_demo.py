@@ -8,7 +8,7 @@ from django.db.models import Q
 
 from apps.accounts.models import Organizacion, RolUsuario, Usuario
 from apps.audit.service import registrar
-from apps.billing.models import FacturaCfdi, MovimientoCuentaCorriente, PagoSocio
+from apps.billing.models import ComplementoPago, FacturaCfdi, MovimientoCuentaCorriente, PagoCredito, PagoSocio
 from apps.orders.models import Orden
 
 from .seed_demo import DOMINIO_EMPRESA
@@ -36,6 +36,8 @@ class Command(BaseCommand):
             base = Q(cliente__in=demo) | Q(cliente__sin_cuenta=True) | Q(organizacion_cliente__in=orgs_visores)
             ordenes = Orden.objects.filter(Q(organizacion_socio=org) | base) if org else Orden.objects.filter(base)
             ids = list(ordenes.values_list("pk", flat=True))
+            ComplementoPago.objects.filter(factura__orden_id__in=ids).delete()  # they protect their invoice
+            PagoCredito.objects.filter(orden_id__in=ids).delete()  # and these protect their order
             FacturaCfdi.objects.filter(orden_id__in=ids).delete()
             movs = MovimientoCuentaCorriente.objects.filter(Q(orden_id__in=ids) | Q(organizacion=org)) if org else MovimientoCuentaCorriente.objects.filter(orden_id__in=ids)
             n_mov = movs.count()

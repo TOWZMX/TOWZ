@@ -13,6 +13,7 @@ from apps.billing.payouts import periodo_para
 from apps.catalogs.models import ConfiguracionGlobal
 from apps.fleet.models import EstatusUnidad, UnidadFlotilla
 from apps.orders.models import EstatusOrden, ManiobraEvidencia, Orden
+from apps.orders.pricing import calcular_reparto
 
 CUENTAS = [
     # correo, rol, nombre, apellidos, telefono
@@ -175,7 +176,8 @@ class Command(BaseCommand):
         self.stdout.write(f"Portal de visores: {n} órdenes a crédito nuevas ({CORREO_GOBIERNO}, {CORREO_EMPRESA}).")
 
     def _viajes_credito(self, org_socio, operador, cliente, org_cliente, viajes, prefijo, canal, gubernamental) -> int:
-        """Completed credit trips: they never enter the weekly payout (card only) nor the owner's cash account (cash only)."""
+        """Completed credit trips. They have the owner's split saved, but enter the weekly payout only once Central records the
+        organization's full payment (and never the owner's cash account, which is for cash trips)."""
         hoy = timezone.localdate()
         lunes = hoy - timedelta(days=hoy.weekday())  # folios hang from the week, so running the seed again does not duplicate them
         unidad = UnidadFlotilla.objects.get(organizacion=org_socio, numero_economico="D01")
@@ -191,6 +193,10 @@ class Command(BaseCommand):
                     origen_direccion="Av. Constitución 500, Monterrey", origen_lat=D("25.6710"), origen_lng=D("-100.3100"),
                     destino_direccion="Corralón Municipal, Monterrey", destino_lat=D("25.6900"), destino_lng=D("-100.2900"),
                     distancia_estimada_km=D("4.2"), subtotal_base=total, total_final=total, metodo_pago="credito_ppd", ts_fin=fin))
+            if orden.payout_socio_monto is None:  # also fixes orders seeded before the split existed
+                r = calcular_reparto(total, None, getattr(org_socio, "payout_operador_tipo", ""), getattr(org_socio, "payout_operador_valor", None))
+                Orden.objects.filter(pk=orden.pk).update(payout_socio_monto=r.socio, payout_towz_monto=r.towz, payout_api_monto=r.api,
+                                                         payout_operador_monto=r.operador, payout_estatus="pendiente")
             if nuevo:
                 Orden.objects.filter(pk=orden.pk).update(ts_solicitud=fin - timedelta(minutes=50), ts_aceptacion=fin - timedelta(minutes=40),
                                                          ts_inicio_maniobra=fin - timedelta(minutes=25))
