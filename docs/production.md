@@ -95,3 +95,19 @@ HSTS starts at 30 days (`DJANGO_HSTS_SECONDS=2592000`). Once the production doma
 - [ ] Demo data, smoke test and test invoicing provider are off
 - [ ] Sentry (or another error monitor) receiving a test error
 - [ ] Manager's answers recorded for the open items in [`development-decisions.md`](development-decisions.md)
+
+## Scheduled jobs (Railway cron services)
+
+Create two extra services from the same repo and Dockerfile, each with **Cron Schedule** set and a custom start command, and
+the same variables as the backend (reference them from the backend service):
+
+| Service | Cron schedule (UTC) | Start command |
+|---|---|---|
+| `tareas-frecuentes` | `*/5 * * * *` | `python manage.py tareas_programadas --frecuencia frecuente` |
+| `tareas-diarias` | `0 12 * * *` (6 am Monterrey) | `python manage.py tareas_programadas --frecuencia diaria` |
+
+- **frecuente:** retries card captures and releases that failed, and tells the operators each search ring has newly reached.
+- **diaria:** creates the weekly owner payouts (unique per owner and week, so running daily is safe), and from the 1st to the 5th
+  of the month stamps the monthly global invoice, only if `CFDI_PROVEEDOR` is set. Run it by hand first with `python manage.py generar_factura_global --simular`.
+- A task that fails never stops the others, and the service exits with an error so the run shows red in Railway.
+- Railway cron times are UTC, and it will not start a run while the previous one is still running.
