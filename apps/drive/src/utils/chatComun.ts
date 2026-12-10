@@ -17,6 +17,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { db, realtime } from "../services/towzStorage";
+import { hayApi, peticion } from "../services/api";
 import type { ChatMensaje as ChatMensajeDB } from "../types/towzSchema";
 import { notificar } from "./notificaciones";
 
@@ -126,6 +127,7 @@ export function useChat(miApp: "drive" | "cliente", parId: string, ordenId: stri
 
   /* Historial del PAR (tabla chat_mensajes; backend o IndexedDB offline) */
   useEffect(() => {
+    if (hayApi && ordenId) return; // modo servidor: ver abajo
     if (!parId || parId === "sin_viaje") { setMensajes([]); return; }
     let vivo = true;
     void db.chat.listarPorPar(parId).then(rows => {
@@ -135,12 +137,12 @@ export function useChat(miApp: "drive" | "cliente", parId: string, ordenId: stri
       setMensajes(lista);
     }).catch(() => { /* offline sin historial previo: lista vacía */ });
     return () => { vivo = false; };
-  }, [parId]);
+  }, [parId, ordenId]);
 
   /* Canal realtime: mensajes de la OTRA app de ESTE par (badge + notificación
      del dispositivo si el chat está cerrado) */
   useEffect(() => {
-    if (!parId || parId === "sin_viaje") return;
+    if ((hayApi && ordenId) || !parId || parId === "sin_viaje") return;
     return realtime.suscribir(msg => {
       if (msg.tipo !== "chat" || msg.origen === miApp) return;
       const row = msg.payload as ChatMensajeDB;
@@ -153,7 +155,60 @@ export function useChat(miApp: "drive" | "cliente", parId: string, ordenId: stri
         void notificar(`Mensaje del ${quien}`, m.texto ?? `El ${quien} te envió una foto`);
       }
     });
-  }, [miApp, parId]);
+  }, [miApp, parId, ordenId]);
+
+  /* ===== MODO SERVIDOR (VITE_API_URL + orden real): el chat vive en el backend =====
+     Texto solamente. Se consulta cada 4 s mientras el servicio está en curso y una sola vez
+     para leer el historial cuando ya terminó. Los avisos "sistema" siguen siendo locales. */
+  const servidor = hayApi && !!ordenId;
+  const ultimoTs = useRef("");
+  const traerRef = useRef<() => Promise<void>>(async () => {});
+  useEffect(() => {
+    if (!servidor) return;
+    let vivo = true;
+    let primera = true;
+    ultimoTs.current = "";
+    idsRef.current = new Set();
+    setMensajes([]);
+    const quien = miApp === "drive" ? "cliente" : "conductor";
+    const traer = async () => {
+      try {
+        const q = ultimoTs.current ? `?despues=${encodeURIComponent(ultimoTs.current)}` : "";
+        const r = await peticion<{ mensajes: { id: string; de: "cliente" | "conductor"; texto: string; ts: string }[] }>(`/ordenes/${ordenId}/chat/${q}`);
+        if (!vivo) return;
+        for (const s of r.mensajes) {
+          ultimoTs.current = s.ts;
+          const m: ChatMensaje = { de: s.de, texto: s.texto, ts: s.ts };
+          const id = idMensaje(m);
+          if (idsRef.current.has(id)) continue;
+          idsRef.current.add(id);
+          setMensajes(prev => [...prev, m].slice(-MAX_MENSAJES));
+          if (!primera && s.de === quien && !abiertoRef.current) {
+            setNoLeidos(n => n + 1);
+            void notificar(`Mensaje del ${quien}`, s.texto);
+          }
+        }
+        primera = false;
+      } catch { /* sin conexión: se reintenta en el siguiente ciclo */ }
+    };
+    traerRef.current = traer;
+    void traer();
+    if (!activo) return () => { vivo = false; };
+    const t = setInterval(() => void traer(), 4000);
+    return () => { vivo = false; clearInterval(t); };
+  }, [servidor, ordenId, activo, miApp]);
+
+  const enviarAlServidor = (texto: string) => {
+    void peticion(`/ordenes/${ordenId}/chat/`, { metodo: "POST", cuerpo: { texto } })
+      .then(() => traerRef.current())
+      .catch((e: { codigo?: string }) => {
+        const aviso = e?.codigo === "numero_de_contacto" ? AVISO_CENSURA
+          : e?.codigo === "chat_cerrado" ? AVISO_ARCHIVADO
+          : e?.codigo === "demasiados_mensajes" ? "Estás enviando mensajes muy rápido. Espera un momento."
+          : "No se pudo enviar el mensaje. Revisa tu conexión.";
+        agregarRef.current({ de: "sistema", texto: aviso, ts: new Date().toISOString() });
+      });
+  };
 
   const setAbierto = (v: boolean) => { setAbiertoEstado(v); if (v) setNoLeidos(0); };
 
@@ -169,6 +224,7 @@ export function useChat(miApp: "drive" | "cliente", parId: string, ordenId: stri
       agregarRef.current({ de: "sistema", texto: AVISO_CENSURA, ts: new Date().toISOString() });
       return;
     }
+    if (servidor) { enviarAlServidor(t); return; }
     const ts = new Date().toISOString();
     agregarRef.current({ de, texto: t, ts });
     void db.chat.enviar({ par_id: parId, orden_id: ordenId, emisor_rol: emisorRol, texto: t })
@@ -178,6 +234,7 @@ export function useChat(miApp: "drive" | "cliente", parId: string, ordenId: stri
   /* Enviar FOTO como dataURL (solo la usa el cliente) */
   const enviarFoto = (foto: string) => {
     if (!activo || !ordenId) return;
+    if (servidor) { agregarRef.current({ de: "sistema", texto: "Por ahora el chat solo admite mensajes de texto.", ts: new Date().toISOString() }); return; }
     const ts = new Date().toISOString();
     agregarRef.current({ de, foto, ts });
     void db.chat.enviar({ par_id: parId, orden_id: ordenId, emisor_rol: emisorRol, foto_url: foto })

@@ -15,6 +15,7 @@
 import { useEffect, useRef, useState } from "react";
 import { emitirEvento, escucharEventos } from "./syncLog";
 import { notificar } from "./notificaciones";
+import { hayApi, peticion } from "../services/api";
 
 export type ChatEmisor = "cliente" | "conductor" | "sistema"; // "sistema" = aviso LOCAL (nunca viaja por el bus)
 export type ChatMensaje = { de: ChatEmisor; texto?: string; foto?: string; ts: string };
@@ -103,7 +104,7 @@ export function comprimirImagenCuadrada(archivo: File, maxPx = 1500): Promise<st
    (la ventana muestra AVISO_ARCHIVADO y la caja queda deshabilitada). El
    historial PERSISTE en localStorage: si el mismo par inicia otro servicio,
    el chat se reactiva con la conversación previa. */
-export function useChat(miApp: "drive" | "cliente", parId: string, folio: string, activo: boolean) {
+export function useChat(miApp: "drive" | "cliente", parId: string, folio: string, activo: boolean, ordenId: string | null = null) {
   const [mensajes, setMensajes] = useState<ChatMensaje[]>(() => leerHistorial(parId));
   const [abierto, setAbiertoEstado] = useState(false);
   const [noLeidos, setNoLeidos] = useState(0);
@@ -125,7 +126,7 @@ export function useChat(miApp: "drive" | "cliente", parId: string, folio: string
   agregarRef.current = agregar;
 
   /* Escucha del bus: mensajes de la OTRA app (badge si el chat está cerrado) */
-  useEffect(() => escucharChat(miApp, parId, m => {
+  useEffect(() => hayApi && ordenId ? undefined : escucharChat(miApp, parId, m => {
     agregarRef.current(m);
     if (!abiertoRef.current) {
       setNoLeidos(n => n + 1);
@@ -135,7 +136,60 @@ export function useChat(miApp: "drive" | "cliente", parId: string, folio: string
       const quien = miApp === "drive" ? "cliente" : "conductor";
       void notificar(`Mensaje del ${quien}`, m.texto ?? `El ${quien} te envió una foto`);
     }
-  }), [miApp, parId]);
+  }), [miApp, parId, ordenId]);
+
+  /* ===== MODO SERVIDOR (VITE_API_URL + orden real): el chat vive en el backend =====
+     Texto solamente. Se consulta cada 4 s mientras el servicio está en curso y una sola vez
+     para leer el historial cuando ya terminó. Los avisos "sistema" siguen siendo locales. */
+  const servidor = hayApi && !!ordenId;
+  const ultimoTs = useRef("");
+  const traerRef = useRef<() => Promise<void>>(async () => {});
+  useEffect(() => {
+    if (!servidor) return;
+    let vivo = true;
+    let primera = true;
+    ultimoTs.current = "";
+    idsRef.current = new Set();
+    setMensajes([]);
+    const quien = miApp === "drive" ? "cliente" : "conductor";
+    const traer = async () => {
+      try {
+        const q = ultimoTs.current ? `?despues=${encodeURIComponent(ultimoTs.current)}` : "";
+        const r = await peticion<{ mensajes: { id: string; de: "cliente" | "conductor"; texto: string; ts: string }[] }>(`/ordenes/${ordenId}/chat/${q}`);
+        if (!vivo) return;
+        for (const s of r.mensajes) {
+          ultimoTs.current = s.ts;
+          const m: ChatMensaje = { de: s.de, texto: s.texto, ts: s.ts };
+          const id = idMensaje(m);
+          if (idsRef.current.has(id)) continue;
+          idsRef.current.add(id);
+          setMensajes(prev => [...prev, m].slice(-MAX_MENSAJES));
+          if (!primera && s.de === quien && !abiertoRef.current) {
+            setNoLeidos(n => n + 1);
+            void notificar(`Mensaje del ${quien}`, s.texto);
+          }
+        }
+        primera = false;
+      } catch { /* sin conexión: se reintenta en el siguiente ciclo */ }
+    };
+    traerRef.current = traer;
+    void traer();
+    if (!activo) return () => { vivo = false; };
+    const t = setInterval(() => void traer(), 4000);
+    return () => { vivo = false; clearInterval(t); };
+  }, [servidor, ordenId, activo, miApp]);
+
+  const enviarAlServidor = (texto: string) => {
+    void peticion(`/ordenes/${ordenId}/chat/`, { metodo: "POST", cuerpo: { texto } })
+      .then(() => traerRef.current())
+      .catch((e: { codigo?: string }) => {
+        const aviso = e?.codigo === "numero_de_contacto" ? AVISO_CENSURA
+          : e?.codigo === "chat_cerrado" ? AVISO_ARCHIVADO
+          : e?.codigo === "demasiados_mensajes" ? "Estás enviando mensajes muy rápido. Espera un momento."
+          : "No se pudo enviar el mensaje. Revisa tu conexión.";
+        agregarRef.current({ de: "sistema", texto: aviso, ts: new Date().toISOString() });
+      });
+  };
 
   const setAbierto = (v: boolean) => { setAbiertoEstado(v); if (v) setNoLeidos(0); };
 
@@ -150,6 +204,7 @@ export function useChat(miApp: "drive" | "cliente", parId: string, folio: string
       agregarRef.current({ de: "sistema", texto: AVISO_CENSURA, ts: new Date().toISOString() });
       return;
     }
+    if (servidor) { enviarAlServidor(t); return; }
     const m: ChatMensaje = { de, texto: t, ts: new Date().toISOString() };
     agregarRef.current(m);
     enviarMensajeChat(miApp, parId, folio, m);
@@ -158,6 +213,7 @@ export function useChat(miApp: "drive" | "cliente", parId: string, folio: string
   /* Enviar FOTO como dataURL (solo la usa el cliente; el bus la transporta) */
   const enviarFoto = (foto: string) => {
     if (!activo) return;
+    if (servidor) { agregarRef.current({ de: "sistema", texto: "Por ahora el chat solo admite mensajes de texto.", ts: new Date().toISOString() }); return; }
     const m: ChatMensaje = { de, foto, ts: new Date().toISOString() };
     agregarRef.current(m);
     enviarMensajeChat(miApp, parId, folio, m);

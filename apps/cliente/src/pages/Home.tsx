@@ -348,7 +348,8 @@ export default function Home() {
      El historial persiste por PAR (towz_chat_{parId}) y se reactiva si el mismo
      par inicia otro servicio. MOCK: viaja por el bus local (syncLog.ts) ===== */
   const parIdChat = cuenta?.correo ? `${cuenta.correo}__conductor` : "anonimo__conductor";
-  const chat = useChat("cliente", parIdChat, "TWZ-2026-00417" /* El folio real lo asigna Central */, step === "tracking");
+  const [ordenActivaId, setOrdenActivaId] = useState<string | null>(null);
+  const chat = useChat("cliente", parIdChat, "TWZ-2026-00417" /* El folio real lo asigna Central */, step === "tracking", ordenActivaId);
   /* v13: notificaciones del dispositivo — registra el SW mínimo y pide el
      permiso UNA vez en el primer gesto del usuario (no intrusivo; si se niega,
      todo sigue funcionando sin notificaciones) */
@@ -360,7 +361,6 @@ export default function Home() {
     const razon = typeof ev.datos?.razon === "string" ? ev.datos.razon : "";
     void notificar("Viaje cancelado", `El conductor canceló el servicio${razon ? ` · ${razon}` : ""}`);
   }), []);
-  const [ordenActivaId, setOrdenActivaId] = useState<string | null>(null);
   const [rating, setRating] = useState(0);
   // Cancelación de viaje
   const [cancelando, setCancelando] = useState(false);
