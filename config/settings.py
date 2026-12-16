@@ -133,6 +133,10 @@ ADMIN_URL = os.environ.get("DJANGO_ADMIN_URL", "admin/").strip().lstrip("/")
 if ADMIN_URL and not ADMIN_URL.endswith("/"):
     ADMIN_URL += "/"
 
+# Rate limits live in the cache. Per-instance memory is fine for one instance; with REDIS_URL set, every instance shares the same counters.
+if os.environ.get("REDIS_URL"):
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": os.environ["REDIS_URL"]}}
+
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],

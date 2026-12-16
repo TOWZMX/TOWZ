@@ -2,6 +2,7 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from apps.accounts.models import RolUsuario
+from apps.archivos.models import Archivo
 from apps.notifications import envio
 from apps.notifications.models import DispositivoPush
 from apps.orders.models import ChatMensaje, EstatusOrden, Orden
@@ -73,6 +74,38 @@ class ChatTests(TestCase):
         self.aceptar()
         self.assertEqual(self.c.post(self.url(), {"texto": "   "}, format="json").status_code, 400)
         self.assertEqual(self.c.post(self.url(), {"texto": "x" * 501}, format="json").status_code, 400)
+
+    def foto(self, quien, proposito="chat", orden=True):
+        a = Archivo.objects.create(subida_por=quien, orden=self.o if orden else None, proposito=proposito, clave="x", bytes=1, ancho=1, alto=1)
+        return "http://testserver" + a.ruta()
+
+    def test_a_photo_alone_is_a_valid_message_and_both_sides_see_it(self):
+        self.aceptar()
+        r = self.c.post(self.url(), {"foto_url": self.foto(self.u)}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["texto"], "")
+        self.assertIn("/api/archivos/", r.json()["foto_url"])
+        vistos = self.op.get(self.url()).json()["mensajes"]
+        self.assertEqual(len(vistos), 1)
+        self.assertEqual(vistos[0]["foto_url"], r.json()["foto_url"])
+
+    def test_text_with_a_photo_and_plain_text_still_work(self):
+        self.aceptar()
+        self.assertEqual(self.op.post(self.url(), {"texto": "Mira", "foto_url": self.foto(self.m.op)}, format="json").status_code, 201)
+        r = self.op.post(self.url(), {"texto": "Listo"}, format="json")
+        self.assertNotIn("foto_url", r.json())
+
+    def test_photos_must_be_chat_uploads_by_the_sender_for_this_order(self):
+        self.aceptar()
+        self.assertEqual(self.c.post(self.url(), {"foto_url": self.foto(self.u, proposito="contexto")}, format="json").status_code, 400)
+        self.assertEqual(self.c.post(self.url(), {"foto_url": self.foto(self.m.op)}, format="json").status_code, 400)
+        self.assertEqual(self.c.post(self.url(), {"foto_url": "https://example.com/a.jpg"}, format="json").status_code, 400)
+        self.assertEqual(ChatMensaje.objects.count(), 0)
+
+    def test_the_contact_number_rule_only_applies_to_the_text(self):
+        self.aceptar()
+        r = self.c.post(self.url(), {"texto": "llamame al 81 1234 5678", "foto_url": self.foto(self.u)}, format="json")
+        self.assertEqual(r.json()["codigo"], "numero_de_contacto")
 
     def test_closed_after_the_service_ends_but_history_stays_readable(self):
         self.aceptar()
