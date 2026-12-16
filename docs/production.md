@@ -111,3 +111,13 @@ the same variables as the backend (reference them from the backend service):
   of the month stamps the monthly global invoice, only if `CFDI_PROVEEDOR` is set. Run it by hand first with `python manage.py generar_factura_global --simular`.
 - A task that fails never stops the others, and the service exits with an error so the run shows red in Railway.
 - Railway cron times are UTC, and it will not start a run while the previous one is still running.
+
+## Nightly database backup
+
+`python manage.py respaldar_db` runs `pg_dump` (custom format) and uploads it to the private files bucket under `respaldos/`; copies older than 14 days are deleted (`--conservar-dias`).
+
+- Cron service in Railway: same repo and variables as the backend, start command `python manage.py respaldar_db`, schedule `0 9 * * *` (UTC, 03:00 Monterrey).
+- The image installs `postgresql-client`; its major version must be at least that of Railway's Postgres, otherwise `pg_dump` refuses. Check with `pg_dump --version` and the database's version.
+- The dump holds personal data. Keep the bucket private.
+- Restore into an empty database with `pg_restore --no-owner -d "$DATABASE_URL" respaldo.dump`. Practise a restore once into a throwaway database before relying on this.
+- Not run against the real Railway bucket or database yet; the tests mock `pg_dump`.
