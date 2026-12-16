@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import central, socio, views
+from . import central, flotillas, socio, views
 
 urlpatterns = [
     path("unidades/mis-unidades/", views.MisUnidadesView.as_view(), name="mis-unidades"),
@@ -12,6 +12,9 @@ urlpatterns = [
     path("unidades/ubicacion/", views.UbicacionView.as_view(), name="unidad-ubicacion"),
     path("unidades/estatus/", views.EstatusUnidadView.as_view(), name="unidad-estatus"),
     path("central/unidades/", central.CentralUnidadesView.as_view(), name="central-unidades"),
+    path("central/flotillas/", flotillas.CentralFlotillasView.as_view(), name="central-flotillas"),
+    path("central/flotillas/<uuid:org>/unidades/", flotillas.CentralUnidadCrearView.as_view(), name="central-unidad-crear"),
+    path("central/flotillas/unidades/<uuid:pk>/", flotillas.CentralUnidadEditarView.as_view(), name="central-unidad-editar"),
     path("central/documentos/", central.CentralDocumentosView.as_view(), name="central-documentos"),
     path("central/cuentas-efectivo/", central.CentralCuentasEfectivoView.as_view(), name="central-cuentas-efectivo"),
 ]
